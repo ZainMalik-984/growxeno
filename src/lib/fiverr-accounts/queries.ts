@@ -56,6 +56,7 @@ export type FiverrAccountDetail = {
   isActive: boolean;
   createdAt: Date;
   gigs: Array<{ id: string; name: string; thumbnailUrl: string | null; isActive: boolean }>;
+  linkedEmailAccount: { id: string; email: string } | null;
 };
 
 export async function getFiverrAccountDetail(id: string): Promise<FiverrAccountDetail | null> {
@@ -73,6 +74,7 @@ export async function getFiverrAccountDetail(id: string): Promise<FiverrAccountD
       isActive: true,
       createdAt: true,
       gigs: { select: { id: true, name: true, thumbnailUrl: true, isActive: true }, orderBy: { name: "asc" } },
+      emailAccount: { select: { id: true, email: true } },
     },
   });
   if (!account) return null;
@@ -88,6 +90,7 @@ export async function getFiverrAccountDetail(id: string): Promise<FiverrAccountD
     isActive: account.isActive,
     createdAt: account.createdAt,
     gigs: account.gigs,
+    linkedEmailAccount: account.emailAccount ?? null,
   };
 }
 

@@ -3,12 +3,14 @@ import { notFound } from "next/navigation";
 
 import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { requirePermission } from "@/lib/auth/authorize";
+import { listEmailAccountOptions } from "@/lib/email-accounts/queries";
 import { getFiverrAccountDetail } from "@/lib/fiverr-accounts/queries";
+import { isUuid } from "@/lib/validation/url-params";
 import { FiverrAccountForm } from "../fiverr-account-form";
+import { EmailAccountLink } from "./email-account-link";
 import { FiverrAccountActivationControl } from "./fiverr-account-activation-control";
 import { GigManager } from "./gig-manager";
 import { GmailMonitoringSection } from "./gmail-monitoring-section";
-import { isUuid } from "@/lib/validation/url-params";
 
 export const metadata: Metadata = { title: "Fiverr account" };
 
@@ -17,7 +19,10 @@ export default async function FiverrAccountDetailPage({ params }: PageProps<"/fi
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
-  const account = await getFiverrAccountDetail(id);
+  const [account, emailAccountOptions] = await Promise.all([
+    getFiverrAccountDetail(id),
+    listEmailAccountOptions(),
+  ]);
   if (!account) notFound();
 
   const canManage = actor.permissions.has("fiverr_accounts.manage");
@@ -53,6 +58,16 @@ export default async function FiverrAccountDetailPage({ params }: PageProps<"/fi
           </dl>
         )}
       </Section>
+
+      {canManage && (
+        <Section title="Linked email account" description="The Gmail used for this Fiverr profile. Credentials are stored in the email accounts vault.">
+          <EmailAccountLink
+            fiverrAccountId={account.id}
+            current={account.linkedEmailAccount}
+            options={emailAccountOptions}
+          />
+        </Section>
+      )}
 
       {canManage && (
         <Section title="Gmail monitoring">
