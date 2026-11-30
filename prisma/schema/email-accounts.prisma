@@ -10,6 +10,9 @@ model EmailAccount {
   /// AES-256-GCM encrypted backup codes (stored as newline-separated list)
   backupCodesEncrypted String? @map("backup_codes_encrypted") @db.Text
 
+  /// Recovery phone number (plain text — not a credential)
+  phone String? @db.VarChar(50)
+
   /// Another EmailAccount that is the recovery/backup email for this one
   recoveryEmailId String?       @map("recovery_email_id") @db.Uuid
   recoveryEmail   EmailAccount? @relation("RecoveryOf", fields: [recoveryEmailId], references: [id])

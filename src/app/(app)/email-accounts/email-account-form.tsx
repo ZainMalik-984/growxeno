@@ -19,13 +19,14 @@ export function EmailAccountForm({
 }: {
   mode: "create" | "edit";
   accountId?: string;
-  initial?: { email: string; notes: string | null; recoveryEmailId: string | null };
+  initial?: { email: string; phone: string | null; notes: string | null; recoveryEmailId: string | null };
   emailAccountOptions: EmailAccountOption[];
   canManage?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [email, setEmail] = useState(initial?.email ?? "");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [recoveryEmailId, setRecoveryEmailId] = useState(initial?.recoveryEmailId ?? "");
   const [error, setError] = useState<string | undefined>();
@@ -35,6 +36,7 @@ export function EmailAccountForm({
     startTransition(async () => {
       const payload = {
         email: email.trim(),
+        phone: phone.trim() || undefined,
         notes: notes.trim() || undefined,
         recoveryEmailId: recoveryEmailId || undefined,
       };
@@ -70,6 +72,17 @@ export function EmailAccountForm({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={!canManage}
+          />
+        </Field>
+
+        <Field label="Phone number" htmlFor="ea-phone" hint="Optional. Recovery phone number associated with this account.">
+          <Input
+            id="ea-phone"
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            disabled={!canManage}
+            placeholder="+1 234 567 8900"
           />
         </Field>
 

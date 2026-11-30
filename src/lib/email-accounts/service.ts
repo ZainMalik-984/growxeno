@@ -10,7 +10,7 @@ export type { ServiceResult };
 
 export async function createEmailAccount(
   actor: Actor,
-  data: { email: string; notes?: string; recoveryEmailId?: string },
+  data: { email: string; phone?: string; notes?: string; recoveryEmailId?: string },
 ): Promise<ServiceResult<{ id: string }>> {
   if (!actor.permissions.has("email_accounts.manage")) return failure("Permission denied");
 
@@ -18,7 +18,7 @@ export async function createEmailAccount(
   if (existing) return failure("An email account with this address already exists");
 
   const account = await prisma.emailAccount.create({
-    data: { email: data.email, notes: data.notes ?? null, recoveryEmailId: data.recoveryEmailId ?? null },
+    data: { email: data.email, phone: data.phone ?? null, notes: data.notes ?? null, recoveryEmailId: data.recoveryEmailId ?? null },
     select: { id: true },
   });
 
@@ -37,7 +37,7 @@ export async function createEmailAccount(
 export async function updateEmailAccount(
   actor: Actor,
   accountId: string,
-  data: { email?: string; notes?: string | null; recoveryEmailId?: string | null },
+  data: { email?: string; phone?: string | null; notes?: string | null; recoveryEmailId?: string | null },
 ): Promise<ServiceResult<{ message: string }>> {
   if (!actor.permissions.has("email_accounts.manage")) return failure("Permission denied");
 

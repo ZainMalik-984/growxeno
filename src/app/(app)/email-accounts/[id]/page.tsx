@@ -35,7 +35,7 @@ export default async function EmailAccountDetailPage({ params }: PageProps<"/ema
         <EmailAccountForm
           mode="edit"
           accountId={account.id}
-          initial={{ email: account.email, notes: account.notes, recoveryEmailId: account.recoveryEmailId }}
+          initial={{ email: account.email, phone: account.phone, notes: account.notes, recoveryEmailId: account.recoveryEmailId }}
           emailAccountOptions={options.filter((o) => o.id !== account.id)}
           canManage={canManage}
         />

@@ -19,6 +19,7 @@ export type CreateResult = { ok: true; message: string; accountId: string } | { 
 
 export async function createEmailAccountAction(input: {
   email: string;
+  phone?: string;
   notes?: string;
   recoveryEmailId?: string;
 }): Promise<CreateResult> {
@@ -31,6 +32,7 @@ export async function createEmailAccountAction(input: {
 export async function updateEmailAccountAction(input: {
   accountId: string;
   email?: string;
+  phone?: string | null;
   notes?: string | null;
   recoveryEmailId?: string | null;
 }): Promise<ActionResult> {

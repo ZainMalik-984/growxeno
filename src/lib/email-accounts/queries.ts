@@ -39,6 +39,7 @@ export async function listEmailAccounts(): Promise<EmailAccountListRow[]> {
 export type EmailAccountDetail = {
   id: string;
   email: string;
+  phone: string | null;
   hasPassword: boolean;
   hasTotpSecret: boolean;
   hasBackupCodes: boolean;
@@ -59,6 +60,7 @@ export async function getEmailAccountDetail(id: string): Promise<EmailAccountDet
       passwordEncrypted: true,
       totpSecretEncrypted: true,
       backupCodesEncrypted: true,
+      phone: true,
       notes: true,
       recoveryEmailId: true,
       recoveryEmail: { select: { email: true } },
@@ -74,6 +76,7 @@ export async function getEmailAccountDetail(id: string): Promise<EmailAccountDet
     hasPassword: row.passwordEncrypted !== null,
     hasTotpSecret: row.totpSecretEncrypted !== null,
     hasBackupCodes: row.backupCodesEncrypted !== null,
+    phone: row.phone,
     notes: row.notes,
     recoveryEmailId: row.recoveryEmailId,
     recoveryEmail: row.recoveryEmail?.email ?? null,
