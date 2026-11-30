@@ -40,7 +40,7 @@ export async function fetchFiverrEmailsFromGmail(
   const results: FetchedEmail[] = [];
 
   try {
-    await client.mailboxOpen("INBOX");
+    await client.mailboxOpen("[Gmail]/All Mail");
 
     // Build search criteria: FROM fiverr.com, received in the given date window.
     // ImapFlow's search uses RFC 3501 criteria.
@@ -60,7 +60,6 @@ export async function fetchFiverrEmailsFromGmail(
         const raw: Buffer = msg.source;
         const rawStr = raw.toString("utf8");
 
-        // Extract text and HTML parts from the raw RFC 2822 message.
         const { text, html } = extractParts(rawStr);
 
         const messageId: string =
@@ -85,55 +84,63 @@ export async function fetchFiverrEmailsFromGmail(
 
 /**
  * Minimal RFC 2822 / MIME part extractor.
- * Returns the plaintext and HTML bodies from a raw email string.
- * Good enough for well-formed HTML emails from large senders like Fiverr.
+ * Recursively walks nested multipart structures (mixed → alternative → text/html).
  */
 function extractParts(raw: string): { text: string; html: string } {
-  // Decode quoted-printable
-  const qpDecode = (s: string) =>
-    s
+  const result = { text: "", html: "" };
+  walkPart(raw, result);
+  return result;
+}
+
+function decodeBody(body: string, ce: string): string {
+  if (ce === "quoted-printable") {
+    return body
       .replace(/=\r?\n/g, "")
       .replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-
-  // Find boundary if multipart
-  const boundaryMatch = raw.match(/boundary="?([^"\r\n;]+)"?/i);
-
-  if (boundaryMatch) {
-    const boundary = boundaryMatch[1];
-    const parts = raw.split(new RegExp(`--${escapeRegex(boundary)}(?:--)?`));
-    let text = "";
-    let html = "";
-
-    for (const part of parts) {
-      const ctMatch = part.match(/Content-Type:\s*([^\r\n;]+)/i);
-      const ceMatch = part.match(/Content-Transfer-Encoding:\s*([^\r\n]+)/i);
-      const ct = ctMatch?.[1]?.trim().toLowerCase() ?? "";
-      const ce = ceMatch?.[1]?.trim().toLowerCase() ?? "";
-
-      // Body is after the first blank line in the part
-      const bodyStart = part.indexOf("\r\n\r\n") + 4;
-      let body = bodyStart > 3 ? part.slice(bodyStart) : "";
-
-      if (ce === "quoted-printable") body = qpDecode(body);
-      else if (ce === "base64") {
-        try {
-          body = Buffer.from(body.replace(/\s/g, ""), "base64").toString("utf8");
-        } catch {
-          body = "";
-        }
-      }
-
-      if (ct.includes("text/plain") && !text) text = body;
-      else if (ct.includes("text/html") && !html) html = body;
+  }
+  if (ce === "base64") {
+    try {
+      return Buffer.from(body.replace(/\s/g, ""), "base64").toString("utf8");
+    } catch {
+      return "";
     }
+  }
+  return body;
+}
 
-    return { text, html };
+function walkPart(part: string, result: { text: string; html: string }, depth = 0): void {
+  if (depth > 20) return;
+  // Use ^ with m flag to avoid matching Content-Type inside DKIM-Signature or similar
+  const ctMatch = part.match(/^Content-Type:\s*([^\r\n;]+)/im);
+  const ceMatch = part.match(/^Content-Transfer-Encoding:\s*([^\r\n]+)/im);
+  const ct = ctMatch?.[1]?.trim().toLowerCase() ?? "";
+  const ce = ceMatch?.[1]?.trim().toLowerCase() ?? "";
+
+  // boundary= may be inline on the Content-Type line or on a folded continuation line
+  const boundaryMatch = part.match(/boundary="?([^"\r\n;]+)"?/i);
+
+  if (ct.startsWith("multipart/") && boundaryMatch) {
+    // Split only the body (after the blank line) to avoid re-processing headers with the same boundary
+    const boundary = boundaryMatch[1];
+    const blankLine = part.indexOf("\r\n\r\n");
+    const bodyStart = blankLine >= 0 ? blankLine + 4 : (part.indexOf("\n\n") >= 0 ? part.indexOf("\n\n") + 2 : 0);
+    const body = bodyStart > 0 ? part.slice(bodyStart) : part;
+    const subParts = body.split(new RegExp(`--${escapeRegex(boundary)}(?:--)?[\r\n]*`));
+    for (const sub of subParts) {
+      if (!sub.trim() || sub.trim() === "--") continue;
+      walkPart(sub, result, depth + 1);
+    }
+    return;
   }
 
-  // Non-multipart: treat the whole body as text
-  const bodyStart = raw.indexOf("\r\n\r\n") + 4;
-  const body = bodyStart > 3 ? raw.slice(bodyStart) : raw;
-  return { text: body, html: "" };
+  // Leaf part — extract body after the first blank line
+  const blankLine = part.indexOf("\r\n\r\n");
+  const bodyStart = blankLine >= 0 ? blankLine + 4 : part.indexOf("\n\n") + 2;
+  const rawBody = bodyStart > 1 ? part.slice(bodyStart) : "";
+  const body = decodeBody(rawBody, ce);
+
+  if (ct.includes("text/plain") && !result.text) result.text = body;
+  else if (ct.includes("text/html") && !result.html) result.html = body;
 }
 
 function escapeRegex(s: string): string {

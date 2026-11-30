@@ -19,8 +19,8 @@ export interface ParsedFiverrOrder {
   orderDate: Date;
 }
 
-// Fiverr order IDs follow the pattern FO followed by 9–12 digits.
-const ORDER_ID_RE = /\b(FO\d{9,12})\b/i;
+// Fiverr order IDs follow the pattern FO followed by 9–12 hex characters (e.g. FO61C3B42DD82).
+const ORDER_ID_RE = /\b(FO[0-9A-Fa-f]{9,12})\b/;
 
 // Subject patterns Fiverr uses for new order notifications.
 // "You have a new order! Order #FO..." or "New order: Gig Title"
