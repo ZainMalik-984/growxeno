@@ -24,7 +24,8 @@ const ORDER_ID_RE = /\b(FO\d{9,12})\b/i;
 
 // Subject patterns Fiverr uses for new order notifications.
 // "You have a new order! Order #FO..." or "New order: Gig Title"
-const NEW_ORDER_SUBJECT_RE = /new order/i;
+// "Great news: You've received an order from <buyer>"
+const NEW_ORDER_SUBJECT_RE = /new order|received an order/i;
 
 // Amount: "$25.00" or "USD 25.00" in the email body
 const AMOUNT_RE = /\$\s*([\d,]+(?:\.\d{1,2})?)/;
@@ -65,8 +66,8 @@ function extractBuyerAndGig(
   m = subject.match(/new order:\s*(.+?) from (.+)/i);
   if (m) return { buyerName: m[2].trim(), gigTitle: m[1].trim() };
 
-  // "You have a new order from <buyer>"
-  m = subject.match(/new order from ([^!.]+)/i);
+  // "You have a new order from <buyer>" / "You've received an order from <buyer>"
+  m = subject.match(/(?:new order|received an order) from ([^!.]+)/i);
   if (m) return { buyerName: m[1].trim(), gigTitle: "" };
 
   // Fall back: try to find a buyer name in the HTML ("Hi <name>" or "from <name>")
