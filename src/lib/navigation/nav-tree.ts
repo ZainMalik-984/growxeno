@@ -35,6 +35,7 @@ export type NavIconName =
   | "customers"
   | "inquiries"
   | "fiverr"
+  | "email"
   | "workers"
   | "stats"
   | "performance"
@@ -118,6 +119,7 @@ export const NAVIGATION: readonly NavSection[] = [
           { label: "Gigs", href: "/fiverr-accounts/gigs", permission: "fiverr_accounts.view", implemented: true },
         ],
       },
+      { label: "Email Accounts", href: "/email-accounts", icon: "email", permission: "email_accounts.view", implemented: true },
     ],
   },
   {

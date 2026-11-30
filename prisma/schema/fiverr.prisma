@@ -42,6 +42,10 @@ model FiverrAccount {
   /// is first enabled so historical emails are not imported as duplicate orders.
   emailMonitoringSince DateTime? @map("email_monitoring_since") @db.Timestamptz(6)
 
+  /// Link to the EmailAccount that holds credentials for this account's Gmail.
+  emailAccountId String?       @map("email_account_id") @db.Uuid
+  emailAccount   EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 

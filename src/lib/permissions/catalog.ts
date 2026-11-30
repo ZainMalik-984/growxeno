@@ -35,6 +35,7 @@ export const PERMISSION_MODULES = [
   "settings",
   "audit",
   "fiverr_accounts",
+  "email_accounts",
   "inquiries",
 ] as const;
 
@@ -179,6 +180,12 @@ export const PERMISSION_CATALOG = [
   { key: "permissions.view", name: "View permission catalog", module: "permissions", description: "Browse the permission catalog." },
   { key: "settings.view", name: "View settings", module: "settings", description: "See system settings." },
   { key: "settings.edit", name: "Edit settings", module: "settings", description: "Change system settings." },
+
+  // --- Email accounts (ADDED, 2026-12-01) ---------------------------------
+  // Secure credential store for email accounts linked to Fiverr accounts.
+  // Superadmin-only by default.
+  { key: "email_accounts.view", name: "View email accounts", module: "email_accounts", description: "ADDED. See email accounts and reveal encrypted credentials (password, 2FA, backup codes)." },
+  { key: "email_accounts.manage", name: "Manage email accounts", module: "email_accounts", description: "ADDED. Create, edit, and delete email accounts and their credentials." },
 
   // --- Website inquiries (ADDED, 2026-11-04) ------------------------------
   // Owner request: contact-form submissions from the public home page,

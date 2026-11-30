@@ -1,0 +1,26 @@
+model EmailAccount {
+  id String @id @default(uuid()) @db.Uuid
+
+  email String @unique @db.VarChar(255)
+
+  /// AES-256-GCM encrypted via lib/crypto/secret-box.ts
+  passwordEncrypted    String? @map("password_encrypted") @db.Text
+  /// AES-256-GCM encrypted TOTP secret (the base32 key shown when setting up 2FA)
+  totpSecretEncrypted  String? @map("totp_secret_encrypted") @db.Text
+  /// AES-256-GCM encrypted backup codes (stored as newline-separated list)
+  backupCodesEncrypted String? @map("backup_codes_encrypted") @db.Text
+
+  /// Another EmailAccount that is the recovery/backup email for this one
+  recoveryEmailId String?       @map("recovery_email_id") @db.Uuid
+  recoveryEmail   EmailAccount? @relation("RecoveryOf", fields: [recoveryEmailId], references: [id])
+  recoveredBy     EmailAccount[] @relation("RecoveryOf")
+
+  notes String? @db.Text
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  fiverrAccounts FiverrAccount[]
+
+  @@map("email_accounts")
+}
