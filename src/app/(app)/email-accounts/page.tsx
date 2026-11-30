@@ -2,19 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
-import { Breadcrumbs, EmptyState, PageHeader, Section } from "@/components/ui/page";
-import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Breadcrumbs, EmptyState, PageHeader } from "@/components/ui/page";
 import { requirePermission } from "@/lib/auth/authorize";
 import { listEmailAccounts } from "@/lib/email-accounts/queries";
-import { CheckCircle, XCircle } from "lucide-react";
 
 export const metadata: Metadata = { title: "Email Accounts" };
 
-function CredentialIndicator({ saved }: { saved: boolean }) {
-  return saved ? (
-    <CheckCircle className="size-3.5 text-green-600" />
-  ) : (
-    <XCircle className="size-3.5 text-zinc-300" />
+function CredBadge({ saved, label }: { saved: boolean; label: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+        saved
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+          : "bg-zinc-100 text-zinc-400"
+      }`}
+    >
+      <span className={`size-1.5 rounded-full ${saved ? "bg-emerald-500" : "bg-zinc-300"}`} />
+      {label}
+    </span>
   );
 }
 
@@ -28,7 +33,7 @@ export default async function EmailAccountsPage() {
       <Breadcrumbs items={[{ label: "Fiverr" }, { label: "Email Accounts" }]} />
       <PageHeader
         title="Email Accounts"
-        description="Encrypted credential store for email accounts linked to Fiverr profiles."
+        description="Encrypted credential vault for Fiverr-linked Gmail accounts."
         actions={
           canManage ? (
             <Link href="/email-accounts/new" className={buttonVariants({ variant: "primary" })}>
@@ -38,49 +43,43 @@ export default async function EmailAccountsPage() {
         }
       />
 
-      <Section>
-        {accounts.length === 0 ? (
-          <EmptyState title="No email accounts yet" description="Add one to store credentials for a Fiverr-linked Gmail." />
-        ) : (
-          <TableWrap>
-            <Table>
-              <caption className="sr-only">Email accounts</caption>
-              <THead>
-                <TR>
-                  <TH>Email</TH>
-                  <TH className="text-center">Password</TH>
-                  <TH className="text-center">2FA</TH>
-                  <TH className="text-center">Backup codes</TH>
-                  <TH>Recovery email</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {accounts.map((account) => (
-                  <TR key={account.id}>
-                    <TD>
-                      <Link href={`/email-accounts/${account.id}`} className="font-medium text-ink hover:underline">
-                        {account.email}
-                      </Link>
-                    </TD>
-                    <TD className="text-center">
-                      <CredentialIndicator saved={account.hasPassword} />
-                    </TD>
-                    <TD className="text-center">
-                      <CredentialIndicator saved={account.hasTotpSecret} />
-                    </TD>
-                    <TD className="text-center">
-                      <CredentialIndicator saved={account.hasBackupCodes} />
-                    </TD>
-                    <TD className="text-ink-muted text-[13px]">
-                      {account.recoveryEmail ?? <span className="text-ink-faint">—</span>}
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          </TableWrap>
-        )}
-      </Section>
+      {accounts.length === 0 ? (
+        <EmptyState title="No email accounts yet" description="Add one to store credentials for a Fiverr-linked Gmail." />
+      ) : (
+        <div className="space-y-2">
+          {accounts.map((account) => (
+            <Link
+              key={account.id}
+              href={`/email-accounts/${account.id}`}
+              className="group flex items-center gap-4 rounded-xl border border-zinc-200 bg-white px-4 py-3 transition-colors hover:border-zinc-300 hover:bg-zinc-50"
+            >
+              {/* email */}
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-mono text-[13px] font-medium text-ink group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                  {account.email}
+                </p>
+                {account.recoveryEmail && (
+                  <p className="mt-0.5 truncate text-[11px] text-zinc-400">
+                    Recovery: {account.recoveryEmail}
+                  </p>
+                )}
+              </div>
+
+              {/* credential badges */}
+              <div className="flex shrink-0 items-center gap-1.5">
+                <CredBadge saved={account.hasPassword} label="pwd" />
+                <CredBadge saved={account.hasTotpSecret} label="2FA" />
+                <CredBadge saved={account.hasBackupCodes} label="backup" />
+              </div>
+
+              {/* chevron */}
+              <svg className="size-4 shrink-0 text-zinc-300 group-hover:text-zinc-400" viewBox="0 0 16 16" fill="none">
+                <path d="M6 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </Link>
+          ))}
+        </div>
+      )}
     </>
   );
 }

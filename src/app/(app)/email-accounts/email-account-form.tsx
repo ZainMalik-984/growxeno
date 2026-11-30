@@ -59,11 +59,9 @@ export function EmailAccountForm({
     });
   };
 
-  const isCreate = mode === "create";
-
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Email address" htmlFor="ea-email">
           <Input
             id="ea-email"
@@ -75,7 +73,7 @@ export function EmailAccountForm({
           />
         </Field>
 
-        <Field label="Phone number" htmlFor="ea-phone" hint="Optional. Recovery phone number associated with this account.">
+        <Field label="Phone number" htmlFor="ea-phone" hint="Optional.">
           <Input
             id="ea-phone"
             type="tel"
@@ -86,7 +84,7 @@ export function EmailAccountForm({
           />
         </Field>
 
-        <Field label="Recovery email" htmlFor="ea-recovery" hint="Optional. Must be an existing email account.">
+        <Field label="Recovery email" htmlFor="ea-recovery" hint="Optional.">
           <Select
             id="ea-recovery"
             value={recoveryEmailId}
@@ -102,25 +100,25 @@ export function EmailAccountForm({
           </Select>
         </Field>
 
-        <div className="sm:col-span-2">
-          <Field label="Notes" htmlFor="ea-notes" hint="Optional.">
-            <Textarea
-              id="ea-notes"
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              disabled={!canManage}
-            />
-          </Field>
-        </div>
+        <Field label="Notes" htmlFor="ea-notes" hint="Optional.">
+          <Textarea
+            id="ea-notes"
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            disabled={!canManage}
+          />
+        </Field>
       </div>
 
       {error ? <p role="alert" className="text-[13px] text-red-600">{error}</p> : null}
 
       {canManage && (
-        <div className={isCreate ? "" : "flex justify-end pt-1"}>
-          <Button type="button" variant="primary" onClick={submit} disabled={pending || !email.trim()}>
-            {pending ? (isCreate ? "Adding…" : "Saving…") : isCreate ? "Add account" : "Save changes"}
+        <div className="flex justify-end">
+          <Button type="button" size="sm" variant="primary" onClick={submit} disabled={pending || !email.trim()}>
+            {pending
+              ? mode === "create" ? "Adding…" : "Saving…"
+              : mode === "create" ? "Add account" : "Save changes"}
           </Button>
         </div>
       )}

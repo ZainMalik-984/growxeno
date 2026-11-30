@@ -65,20 +65,30 @@ export function CredentialField({
   const inputId = `cred-${field}`;
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/40">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <div>
+      {/* compact header row */}
+      <div className="flex items-center gap-3 py-2.5">
+        {/* status dot */}
+        <span
+          className={`size-2 shrink-0 rounded-full ${hasSaved ? "bg-emerald-500" : "bg-zinc-300"}`}
+        />
+
+        {/* label + status */}
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span className="text-[13px] font-medium text-ink">{label}</span>
-          <span className={`inline-block h-2 w-2 rounded-full ${hasSaved ? "bg-green-500" : "bg-zinc-300"}`} />
-          <span className="text-[11px] text-ink-muted">{hasSaved ? "saved" : "not set"}</span>
+          <span className={`text-[11px] ${hasSaved ? "text-emerald-600" : "text-zinc-400"}`}>
+            {hasSaved ? "saved" : "not set"}
+          </span>
         </div>
-        <div className="flex gap-2">
-          {canReveal && hasSaved && !revealed && (
+
+        {/* actions */}
+        <div className="flex shrink-0 items-center gap-3">
+          {canReveal && hasSaved && !revealed && !editing && (
             <button
               type="button"
               onClick={reveal}
               disabled={pending}
-              className="text-[12px] text-ink-muted underline hover:text-ink disabled:opacity-50"
+              className="text-[12px] text-zinc-500 hover:text-ink disabled:opacity-40"
             >
               {pending ? "…" : "Reveal"}
             </button>
@@ -87,41 +97,52 @@ export function CredentialField({
             <button
               type="button"
               onClick={() => setRevealed(null)}
-              className="text-[12px] text-ink-muted underline hover:text-ink"
+              className="text-[12px] text-zinc-500 hover:text-ink"
             >
               Hide
-            </button>
-          )}
-          {canManage && hasSaved && (
-            <button
-              type="button"
-              onClick={clear}
-              disabled={pending}
-              className="text-[12px] text-red-500 underline hover:text-red-700 disabled:opacity-50"
-            >
-              Clear
             </button>
           )}
           {canManage && !editing && (
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="text-[12px] text-ink-muted underline hover:text-ink"
+              className="text-[12px] text-zinc-500 hover:text-ink"
             >
               {hasSaved ? "Replace" : "Set"}
+            </button>
+          )}
+          {canManage && hasSaved && !editing && (
+            <button
+              type="button"
+              onClick={clear}
+              disabled={pending}
+              className="text-[12px] text-red-400 hover:text-red-600 disabled:opacity-40"
+            >
+              Clear
+            </button>
+          )}
+          {editing && (
+            <button
+              type="button"
+              onClick={() => { setEditing(false); setInputValue(""); }}
+              className="text-[12px] text-zinc-400 hover:text-ink"
+            >
+              Cancel
             </button>
           )}
         </div>
       </div>
 
+      {/* revealed value */}
       {revealed && (
-        <div className="mb-3 rounded bg-white p-2.5 dark:bg-zinc-900">
+        <div className="mb-2 ml-5 rounded-lg bg-zinc-50 px-3 py-2">
           <code className="whitespace-pre-wrap break-all text-[12px] text-ink">{revealed}</code>
         </div>
       )}
 
+      {/* inline edit panel */}
       {editing && (
-        <div className="space-y-2">
+        <div className="mb-2 ml-5 space-y-2">
           <Field label="" htmlFor={inputId} hint={hint}>
             {multiline ? (
               <Textarea
@@ -145,11 +166,12 @@ export function CredentialField({
             )}
           </Field>
           <div className="flex gap-2">
-            <Button type="button" variant="primary" onClick={save} disabled={pending || !inputValue.trim()}>
+            <Button type="button" size="sm" variant="primary" onClick={save} disabled={pending || !inputValue.trim()}>
               {pending ? "Saving…" : "Save"}
             </Button>
             <Button
               type="button"
+              size="sm"
               variant="ghost"
               onClick={() => { setEditing(false); setInputValue(""); }}
               disabled={pending}
