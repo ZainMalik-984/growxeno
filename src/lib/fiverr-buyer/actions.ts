@@ -39,8 +39,9 @@ export async function createVvroAccountAction(input: {
   fiverrEmail: string;
   fiverrPassword?: string;
 }): Promise<ActionResult & { id?: string }> {
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await createVvroAccount(actor, input);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await createVvroAccount(auth.actor, input);
   if (!result.ok) return err(result.error);
   revalidatePath("/fiverr-accounts/vvro");
   return { ok: true, message: "VVRO account created.", id: result.data.id };
@@ -53,8 +54,9 @@ export async function updateVvroAccountAction(input: {
   fiverrPassword?: string;
 }): Promise<ActionResult> {
   const { id, ...rest } = input;
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await updateVvroAccount(actor, id, rest);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await updateVvroAccount(auth.actor, id, rest);
   if (!result.ok) return err(result.error);
   revalidatePath(`/fiverr-accounts/vvro/${id}`);
   revalidatePath("/fiverr-accounts/vvro");
@@ -65,8 +67,9 @@ export async function revealVvroPasswordAction(input: {
   id: string;
 }): Promise<{ ok: true; password: string } | { ok: false; error: string }> {
   uuid.parse(input.id);
-  const actor = await authorizeAction("vvro_accounts.credentials.view");
-  const result = await revealVvroPassword(actor, input.id);
+  const auth = await authorizeAction("vvro_accounts.credentials.view");
+  if (!auth.ok) return { ok: false, error: auth.message };
+  const result = await revealVvroPassword(auth.actor, input.id);
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, password: result.data.password };
 }
@@ -76,8 +79,9 @@ export async function setVvroActiveAction(input: {
   isActive: boolean;
 }): Promise<ActionResult> {
   uuid.parse(input.id);
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await setVvroActive(actor, input.id, input.isActive);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await setVvroActive(auth.actor, input.id, input.isActive);
   if (!result.ok) return err(result.error);
   revalidatePath(`/fiverr-accounts/vvro/${input.id}`);
   revalidatePath("/fiverr-accounts/vvro");
@@ -95,8 +99,9 @@ export async function createPaypalAccountAction(input: {
   authMailPassword?: string;
   totpSecret?: string;
 }): Promise<ActionResult & { id?: string }> {
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await createPaypalAccount(actor, input);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await createPaypalAccount(auth.actor, input);
   if (!result.ok) return err(result.error);
   revalidatePath("/fiverr-accounts/paypal");
   return { ok: true, message: "PayPal account created.", id: result.data.id };
@@ -112,8 +117,9 @@ export async function updatePaypalAccountAction(input: {
 }): Promise<ActionResult> {
   const { id, ...rest } = input;
   uuid.parse(id);
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await updatePaypalAccount(actor, id, rest);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await updatePaypalAccount(auth.actor, id, rest);
   if (!result.ok) return err(result.error);
   revalidatePath(`/fiverr-accounts/paypal/${id}`);
   revalidatePath("/fiverr-accounts/paypal");
@@ -125,8 +131,9 @@ export async function revealPaypalCredentialAction(input: {
   field: "password" | "authMailPassword" | "totpSecret";
 }): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
   uuid.parse(input.id);
-  const actor = await authorizeAction("vvro_accounts.credentials.view");
-  const result = await revealPaypalCredential(actor, input.id, input.field);
+  const auth = await authorizeAction("vvro_accounts.credentials.view");
+  if (!auth.ok) return { ok: false, error: auth.message };
+  const result = await revealPaypalCredential(auth.actor, input.id, input.field);
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, value: result.data.value };
 }
@@ -135,8 +142,9 @@ export async function generateLiveTotpAction(input: {
   id: string;
 }): Promise<{ ok: true; code: string; secondsRemaining: number } | { ok: false; error: string }> {
   uuid.parse(input.id);
-  const actor = await authorizeAction("vvro_accounts.credentials.view");
-  const result = await generateLiveTotp(actor, input.id);
+  const auth = await authorizeAction("vvro_accounts.credentials.view");
+  if (!auth.ok) return { ok: false, error: auth.message };
+  const result = await generateLiveTotp(auth.actor, input.id);
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, code: result.data.code, secondsRemaining: result.data.secondsRemaining };
 }
@@ -147,8 +155,9 @@ export async function assignPaypalToVvroAction(input: {
 }): Promise<ActionResult> {
   uuid.parse(input.vvroId);
   uuid.parse(input.paypalId);
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await assignPaypalToVvro(actor, input.vvroId, input.paypalId);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await assignPaypalToVvro(auth.actor, input.vvroId, input.paypalId);
   if (!result.ok) return err(result.error);
   revalidatePath(`/fiverr-accounts/vvro/${input.vvroId}`);
   revalidatePath("/fiverr-accounts/paypal");
@@ -161,8 +170,9 @@ export async function blockPaypalAction(input: {
 }): Promise<ActionResult> {
   uuid.parse(input.vvroId);
   uuid.parse(input.paypalId);
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await blockPaypal(actor, input.vvroId, input.paypalId);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await blockPaypal(auth.actor, input.vvroId, input.paypalId);
   if (!result.ok) return err(result.error);
   revalidatePath(`/fiverr-accounts/vvro/${input.vvroId}`);
   revalidatePath("/fiverr-accounts/paypal");
@@ -174,8 +184,9 @@ export async function setPaypalQrCodeAction(input: {
   file: File;
 }): Promise<ActionResult> {
   uuid.parse(input.paypalId);
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await setPaypalQrCode(actor, input.paypalId, input.file);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await setPaypalQrCode(auth.actor, input.paypalId, input.file);
   if (!result.ok) return err(result.error);
   revalidatePath(`/fiverr-accounts/paypal/${input.paypalId}`);
   return ok("QR code uploaded.");
@@ -185,8 +196,9 @@ export async function removePaypalQrCodeAction(input: {
   paypalId: string;
 }): Promise<ActionResult> {
   uuid.parse(input.paypalId);
-  const actor = await authorizeAction("vvro_accounts.manage");
-  const result = await removePaypalQrCode(actor, input.paypalId);
+  const auth = await authorizeAction("vvro_accounts.manage");
+  if (!auth.ok) return err(auth.message);
+  const result = await removePaypalQrCode(auth.actor, input.paypalId);
   if (!result.ok) return err(result.error);
   revalidatePath(`/fiverr-accounts/paypal/${input.paypalId}`);
   return ok("QR code removed.");
