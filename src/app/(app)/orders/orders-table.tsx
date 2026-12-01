@@ -62,6 +62,7 @@ export type OrdersTableRow = {
   customerName: string | null;
   /** The Fiverr profile, or an External order's details (2026-11-15). Null for anyone but admins and employees. */
   source?: OrderSourceInfo | null;
+  status: import("@/generated/prisma/client").OrderStatus;
   statusLabel: string;
   statusTone: StatusTone;
   /** For a worker, their own (earliest item) deadline. */

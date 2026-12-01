@@ -61,6 +61,7 @@ export function toOrdersTableRows(
       customerName: visibility.parties ? order.customerName : null,
       // Where the order came from (owner request, 2026-11-15): admins and employees only.
       source: orderSourceInfo(order, visibility),
+      status: rowStatus,
       statusLabel: ORDER_STATUS_LABELS[rowStatus],
       statusTone: ORDER_STATUS_TONE[rowStatus],
       deadline,

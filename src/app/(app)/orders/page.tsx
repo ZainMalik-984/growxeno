@@ -108,7 +108,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     search: params.q,
     // Order statuses depend on other workers' items, so a worker can neither
     // filter nor count by them (2026-11-03) — that would reveal those items.
-    status: visibility.orderDetails ? params.status : undefined,
+    // No status param = Active view: show only in-progress statuses by default.
+    status: visibility.orderDetails
+      ? (params.status ?? ([...ACTIVE_STATUSES] as OrderStatus[]))
+      : undefined,
     source: visibility.orderDetails ? params.source : undefined,
     // Which Fiverr profile an order came in on is for admins and employees only (2026-11-15).
     fiverrAccountId: seesSource ? params.fiverrAccount : undefined,
@@ -172,6 +175,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   // Built on the server; values the actor may not see are left out (order-table-rows.ts).
   const tableRows: OrdersTableRow[] = toOrdersTableRows(result?.rows ?? [], { identity, visibility, canChangeItemStatus, now, unreadByItem });
+
+  // In the Active view (no status param), sort PENDING orders to the top.
+  const STATUS_SORT_ORDER: Partial<Record<OrderStatus, number>> = { PENDING: 0, ASSIGNED: 1, PROCESSING: 2, PARTIALLY_COMPLETED: 3 };
+  if (!params.status && visibility.orderDetails) {
+    tableRows.sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99));
+  }
 
   // Sorted and filtered by listWorkerTasks (2026-11-11): pending, then processing, then refill, oldest first.
   const taskRows: WorkerTaskRow[] = (workerTasks?.tasks ?? []).map((task) => toTaskRow(task, canChangeItemStatus, unreadByItem));
@@ -399,12 +408,15 @@ function ListEmpty({ icon: Icon, title, text, action }: { icon: LucideIcon; titl
   );
 }
 
-/** Tab order follows the order lifecycle. */
-const STATUS_TABS: ReadonlyArray<OrderStatus> = ORDER_STATUS_VALUES;
+/** Active-view statuses — shown together under the default "Active" tab. */
+const ACTIVE_STATUSES: ReadonlyArray<OrderStatus> = ["PENDING", "ASSIGNED", "PROCESSING", "PARTIALLY_COMPLETED"];
+
+/** Statuses that get their own individual tab. */
+const TERMINAL_STATUS_TABS: ReadonlyArray<OrderStatus> = ["COMPLETED", "DELIVERED", "FINALIZED", "IN_REVISION", "CANCELLED"];
 
 /**
- * Status views as tabs with live counts — replaces the nine sidebar shortcuts
- * (owner-directed, 2026-11-03). Counts honour every other active filter.
+ * Status views as tabs with live counts. "Active" (the default) groups
+ * the in-progress statuses; each terminal status has its own tab.
  */
 function StatusTabs({
   params,
@@ -413,21 +425,52 @@ function StatusTabs({
   params: Record<string, unknown>;
   counts: { total: number; byStatus: Partial<Record<OrderStatus, number>> };
 }) {
-  const active = (params.status as OrderStatus | undefined) ?? null;
-  const tabs: Array<{ key: OrderStatus | null; label: string; count: number }> = [
-    { key: null, label: "All", count: counts.total },
-    ...STATUS_TABS.map((status) => ({ key: status, label: ORDER_STATUS_LABELS[status], count: counts.byStatus[status] ?? 0 }))
-      // An empty status is noise — hide it, unless it is the one being viewed.
-      .filter((tab) => tab.count > 0 || tab.key === active),
-  ];
+  const selectedStatus = (params.status as OrderStatus | undefined) ?? null;
+  const isActivTab = selectedStatus === null || ACTIVE_STATUSES.includes(selectedStatus as OrderStatus);
+  const activeCount = ACTIVE_STATUSES.reduce((sum, s) => sum + (counts.byStatus[s] ?? 0), 0);
+  const pendingCount = counts.byStatus["PENDING"] ?? 0;
+
+  const terminalTabs = TERMINAL_STATUS_TABS.map((status) => ({
+    key: status,
+    label: ORDER_STATUS_LABELS[status],
+    count: counts.byStatus[status] ?? 0,
+  })).filter((tab) => tab.count > 0 || tab.key === selectedStatus);
 
   return (
     <nav aria-label="Order status" className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
       <ul className="flex w-max min-w-full gap-1 border-b border-zinc-200/80">
-        {tabs.map((tab) => {
-          const isActive = tab.key === active;
+        {/* Active tab — default view */}
+        <li>
+          <Link
+            href={statusHref(params, null)}
+            aria-current={isActivTab ? "true" : undefined}
+            className={cn(
+              "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
+              isActivTab
+                ? "border-indigo-600 text-zinc-900"
+                : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
+            )}
+          >
+            Active
+            <span
+              className={cn(
+                "relative inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums",
+                isActivTab ? "bg-indigo-600 text-white" : "bg-zinc-200/70 text-zinc-600",
+              )}
+            >
+              {activeCount}
+              {pendingCount > 0 && (
+                <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-blue-500 ring-2 ring-white" aria-hidden="true" />
+              )}
+            </span>
+          </Link>
+        </li>
+
+        {/* Terminal status tabs */}
+        {terminalTabs.map((tab) => {
+          const isActive = tab.key === selectedStatus;
           return (
-            <li key={tab.key ?? "all"}>
+            <li key={tab.key}>
               <Link
                 href={statusHref(params, tab.key)}
                 aria-current={isActive ? "true" : undefined}

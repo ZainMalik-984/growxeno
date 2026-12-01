@@ -30,7 +30,7 @@ export type OrderListFilters = {
   page?: number;
   pageSize?: number;
   search?: string;
-  status?: OrderStatus;
+  status?: OrderStatus | OrderStatus[];
   source?: OrderSource;
   /** Orders that came in on this Fiverr profile (2026-11-15). */
   fiverrAccountId?: string;
@@ -160,7 +160,9 @@ function buildOrderListWhere(
   if (hasItemFilter) and.push({ items: { some: itemFilter } });
   if (scope.mode === "ASSIGNED") and.push({ items: { some: assignedItemWhere(scope) } });
 
-  if (filters.status && !options.ignoreStatus) and.push({ status: filters.status });
+  if (filters.status && !options.ignoreStatus) {
+    and.push({ status: Array.isArray(filters.status) ? { in: filters.status } : filters.status });
+  }
   if (filters.source) and.push({ source: filters.source });
   if (filters.fiverrAccountId) and.push({ fiverrAccountId: filters.fiverrAccountId });
   if (filters.customerId) and.push({ customerId: filters.customerId });
