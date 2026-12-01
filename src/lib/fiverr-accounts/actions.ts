@@ -390,13 +390,16 @@ export type TestFetchResult =
         messageId: string;
         subject: string;
         date: string;
-        textSnippet: string;
+        rawText: string;
+        rawHtml: string;
         parsed: {
           orderId: string;
           gigTitle: string;
           buyerName: string;
           amount: number;
           deliveryDays: number;
+          /** ISO string of the due date extracted from the email, if present. */
+          deadline: string | null;
           /** Non-null when this Fiverr order ID already has an order in the system. */
           existingOrderId: string | null;
           /** Buyer-supplied requirements extracted from the email body, if present. */
@@ -418,6 +421,7 @@ const createFromEmailSchema = z.object({
   amount: z.coerce.number().min(0),
   deliveryDays: z.coerce.number().int().min(0).optional(),
   emailDate: z.string(),
+  deadline: z.string().nullable().optional(),
   requirements: z.string().max(5000).nullable().optional(),
 });
 
@@ -439,6 +443,7 @@ export async function createOrderFromEmailAction(input: unknown): Promise<Create
       currency: "USD",
       deliveryDays: parsed.data.deliveryDays ?? 0,
       orderDate: new Date(parsed.data.emailDate),
+      deadline: parsed.data.deadline ? new Date(parsed.data.deadline) : null,
       requirements: parsed.data.requirements ?? null,
     },
     parsed.data.accountId,
@@ -520,7 +525,8 @@ export async function testFetchEmailsAction(input: unknown): Promise<TestFetchRe
       messageId: e.messageId,
       subject: e.subject,
       date: e.date.toISOString(),
-      textSnippet: e.text.slice(0, 300).replace(/\s+/g, " ").trim(),
+      rawText: e.text,
+      rawHtml: e.html,
       parsed: e.parsed
         ? {
             orderId: e.parsed.orderId,
@@ -528,6 +534,7 @@ export async function testFetchEmailsAction(input: unknown): Promise<TestFetchRe
             buyerName: e.parsed.buyerName,
             amount: e.parsed.amount,
             deliveryDays: e.parsed.deliveryDays,
+            deadline: e.parsed.deadline?.toISOString() ?? null,
             existingOrderId: existingMap.get(e.parsed.orderId) ?? null,
             requirements: e.parsed.requirements ?? null,
           }

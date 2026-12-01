@@ -132,6 +132,7 @@ export function GmailMonitoringSection({
         amount: parsed.amount,
         deliveryDays: parsed.deliveryDays,
         emailDate,
+        deadline: parsed.deadline ?? null,
         requirements: parsed.requirements ?? null,
       });
       setCreatingId(null);
@@ -301,6 +302,9 @@ export function GmailMonitoringSection({
                                 <span><span className="text-zinc-400">Buyer</span> {email.parsed.buyerName || "—"}</span>
                                 <span><span className="text-zinc-400">Gig</span> {email.parsed.gigTitle || "—"}</span>
                                 <span><span className="text-zinc-400">Amount</span> ${email.parsed.amount.toFixed(2)}</span>
+                                {email.parsed.deadline && (
+                                  <span><span className="text-zinc-400">Due</span> {new Date(email.parsed.deadline).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
+                                )}
                                 {email.parsed.deliveryDays > 0 && (
                                   <span><span className="text-zinc-400">Delivery</span> {email.parsed.deliveryDays}d</span>
                                 )}
@@ -341,10 +345,16 @@ export function GmailMonitoringSection({
                           ) : (
                             <p className="text-zinc-400 italic">Not an order email — will be skipped</p>
                           )}
-                          {email.textSnippet && (
+                          {email.rawText && (
                             <details className="mt-1">
-                              <summary className="cursor-pointer text-zinc-400 hover:text-zinc-600">Raw text snippet</summary>
-                              <p className="mt-1 font-mono text-[11px] text-zinc-500 whitespace-pre-wrap">{email.textSnippet}</p>
+                              <summary className="cursor-pointer text-zinc-400 hover:text-zinc-600">Raw text body</summary>
+                              <pre className="mt-1 max-h-64 overflow-y-auto rounded border border-zinc-200 bg-white p-2 font-mono text-[11px] text-zinc-600 whitespace-pre-wrap">{email.rawText}</pre>
+                            </details>
+                          )}
+                          {email.rawHtml && (
+                            <details className="mt-1">
+                              <summary className="cursor-pointer text-zinc-400 hover:text-zinc-600">Raw HTML body</summary>
+                              <pre className="mt-1 max-h-64 overflow-y-auto rounded border border-zinc-200 bg-white p-2 font-mono text-[11px] text-zinc-600 whitespace-pre-wrap">{email.rawHtml}</pre>
                             </details>
                           )}
                         </div>

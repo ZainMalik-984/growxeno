@@ -17,6 +17,8 @@ export interface ParsedFiverrOrder {
   currency: string;
   deliveryDays: number;
   orderDate: Date;
+  /** Due date extracted from "Order #... is due <strong>DATE</strong>" in the email body. */
+  deadline: Date | null;
   /** Buyer-supplied requirements extracted from the email body, if present. */
   requirements: string | null;
 }
@@ -86,33 +88,58 @@ function extractBuyerAndGig(
   return { buyerName: htmlBuyer.trim(), gigTitle: subject.replace(/new order/i, "").trim() };
 }
 
+// "Order #FOXXX is due <strong>Dec 21, 2026</strong>"
+const DUE_DATE_RE = /is due\s*(?:<[^>]+>)?\s*([A-Za-z]+ \d{1,2},\s*\d{4})/i;
+
+function extractDeadline(html: string, text: string): Date | null {
+  const raw = (html.match(DUE_DATE_RE) ?? text.match(DUE_DATE_RE))?.[1];
+  if (!raw) return null;
+  const d = new Date(raw.trim());
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Strip all HTML tags from a string and collapse whitespace.
+ */
+function stripHtml(html: string): string {
+  return html.replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim();
+}
+
 /**
  * Extract the buyer-supplied order requirements from the email body.
  * Fiverr includes these in a section labelled "Requirements" or similar.
  */
 function extractRequirements(html: string, text: string): string | null {
-  // HTML: strip tags from a "requirements" section
-  // Pattern 1: table row with "Requirements" header followed by content cell
-  let m = html.match(/requirements?\s*<\/[^>]+>\s*(?:<[^>]+>\s*)*([^<]{15,})/i);
+  // Pattern 1 (Fiverr standard): "buyer has provided the following order requirements:" paragraph
+  // followed by an <ol> or <ul> list. Handles gig_order_with_requirements_started_to_seller template.
+  const buyerReqMatch = html.match(
+    /buyer has provided[^<]*requirements[^<]*<\/p>\s*(<(?:ol|ul)[^>]*>[\s\S]{5,3000}?<\/(?:ol|ul)>)/i,
+  );
+  if (buyerReqMatch) {
+    const v = stripHtml(buyerReqMatch[1]);
+    if (v.length >= 5) return v;
+  }
+
+  // Pattern 2: "requirements?" header in a table row or heading, followed by content
+  const m = html.match(/requirements?\s*<\/[^>]+>\s*(?:<[^>]+>\s*)*([^<]{15,})/i);
   if (m) {
     const v = m[1].trim();
     if (v) return v;
   }
 
-  // Pattern 2: look for a div/td labelled "Order Requirements" or "Requirements:"
-  // then grab all text content up to the next section boundary
+  // Pattern 3: "requirements?" label followed by a closing tag, capture until next section boundary
   const reqSection = html.match(
-    /(?:order )?requirements?:?[^<]*<\/[^>]+>([\s\S]{15,500}?)(?:<(?:h[1-6]|table|hr)|$)/i,
+    /(?:order )?requirements?:?[^<]*<\/[^>]+>([\s\S]{15,1000}?)(?:<(?:h[1-6]|table|hr)|$)/i,
   );
   if (reqSection) {
-    const stripped = reqSection[1].replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim();
-    if (stripped.length >= 10) return stripped;
+    const v = stripHtml(reqSection[1]);
+    if (v.length >= 10) return v;
   }
 
   // Plain text fallback
-  m = text.match(/(?:order )?requirements?:?\s*\r?\n([\s\S]{10,500}?)(?:\r?\n\r?\n|$)/i);
-  if (m) {
-    const v = m[1].trim();
+  const pt = text.match(/(?:order )?requirements?:?\s*\r?\n([\s\S]{10,500}?)(?:\r?\n\r?\n|$)/i);
+  if (pt) {
+    const v = pt[1].trim();
     if (v.length >= 10) return v;
   }
 
@@ -136,8 +163,14 @@ export function parseFiverrOrderEmail(
 
   const { buyerName, gigTitle } = extractBuyerAndGig(subject, html);
   const amount = extractAmount(html, text);
-  const deliveryDays = extractDeliveryDays(html, text);
+  const deadline = extractDeadline(html, text);
   const requirements = extractRequirements(html, text);
+
+  // Prefer explicit delivery-days text; fall back to calculating from the due date.
+  let deliveryDays = extractDeliveryDays(html, text);
+  if (deliveryDays === 0 && deadline) {
+    deliveryDays = Math.round((deadline.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+  }
 
   return {
     orderId,
@@ -147,6 +180,7 @@ export function parseFiverrOrderEmail(
     currency: "USD",
     deliveryDays,
     orderDate: date,
+    deadline,
     requirements,
   };
 }
