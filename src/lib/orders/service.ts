@@ -1478,6 +1478,14 @@ export async function deleteOrder(actor: Actor, orderId: string): Promise<Servic
     if (!order) throw new ServiceRejection("That order no longer exists.");
 
     await tx.order.delete({ where: { id: orderId } });
-    await recordAudit(tx, actor, "order.deleted", { orderId, orderNumber: order.orderNumber });
+    await recordAudit(tx, {
+      actorUserId: actor.user.id,
+      actorEmail: actor.user.email,
+      action: "order.deleted",
+      entityType: "Order",
+      entityId: orderId,
+      summary: `Deleted order #${order.orderNumber}`,
+      previousValue: { orderId, orderNumber: order.orderNumber },
+    });
   });
 }
