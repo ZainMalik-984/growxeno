@@ -411,8 +411,8 @@ function ListEmpty({ icon: Icon, title, text, action }: { icon: LucideIcon; titl
 /** Active-view statuses — shown together under the default "Active" tab. */
 const ACTIVE_STATUSES: ReadonlyArray<OrderStatus> = ["PENDING", "ASSIGNED", "PROCESSING", "PARTIALLY_COMPLETED"];
 
-/** Statuses that get their own individual tab. */
-const TERMINAL_STATUS_TABS: ReadonlyArray<OrderStatus> = ["COMPLETED", "DELIVERED", "FINALIZED", "IN_REVISION", "CANCELLED"];
+/** All statuses in display order — each gets its own individual tab after the Active group. */
+const ALL_STATUS_TABS: ReadonlyArray<OrderStatus> = ["PENDING", "ASSIGNED", "PROCESSING", "PARTIALLY_COMPLETED", "COMPLETED", "DELIVERED", "FINALIZED", "IN_REVISION", "CANCELLED"];
 
 /**
  * Status views as tabs with live counts. "Active" (the default) groups
@@ -430,7 +430,7 @@ function StatusTabs({
   const activeCount = ACTIVE_STATUSES.reduce((sum, s) => sum + (counts.byStatus[s] ?? 0), 0);
   const pendingCount = counts.byStatus["PENDING"] ?? 0;
 
-  const terminalTabs = TERMINAL_STATUS_TABS.map((status) => ({
+  const terminalTabs = ALL_STATUS_TABS.map((status) => ({
     key: status,
     label: ORDER_STATUS_LABELS[status],
     count: counts.byStatus[status] ?? 0,
