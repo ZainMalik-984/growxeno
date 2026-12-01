@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import { QrCode, Trash2, Upload } from "lucide-react";
 import Image from "next/image";
 
-import { Button } from "@/components/ui/button";
 import { removePaypalQrCodeAction, setPaypalQrCodeAction } from "@/lib/fiverr-buyer/actions";
 import { PAYPAL_QR_ACCEPT, PAYPAL_QR_MAX_BYTES } from "@/lib/fiverr-buyer/qr-storage";
 
@@ -31,7 +30,6 @@ export function QrCodeSection({
       const result = await setPaypalQrCodeAction({ paypalId, file });
       if (result.ok) {
         toast.success(result.message);
-        // Reload to get the new URL
         window.location.reload();
       } else {
         toast.error(result.error);
@@ -52,75 +50,77 @@ export function QrCodeSection({
   };
 
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white">
-      <div className="border-b border-zinc-100 px-5 py-3">
-        <h2 className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-          <QrCode className="size-3.5" />
-          Authentication QR Code
-        </h2>
-      </div>
-      <div className="p-5">
-        {url ? (
-          <div className="space-y-3">
-            <div className="inline-block rounded-lg border border-zinc-200 bg-zinc-50 p-2">
-              <Image
-                src={url}
-                alt="PayPal authenticator QR code"
-                width={200}
-                height={200}
-                className="rounded"
-                unoptimized
-              />
-            </div>
-            {canManage && (
-              <div className="flex gap-2">
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept={PAYPAL_QR_ACCEPT}
-                  className="sr-only"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleUpload(f);
-                    e.target.value = "";
-                  }}
-                />
-                <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()} disabled={pending}>
-                  <Upload className="size-3.5" />
-                  Replace
-                </Button>
-                <Button variant="destructive" size="sm" onClick={handleRemove} disabled={pending}>
-                  <Trash2 className="size-3.5" />
-                  Remove
-                </Button>
-              </div>
-            )}
+    <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      <input
+        ref={inputRef}
+        type="file"
+        accept={PAYPAL_QR_ACCEPT}
+        className="sr-only"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleUpload(f);
+          e.target.value = "";
+        }}
+      />
+
+      <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
+        <div className="flex items-center gap-1.5">
+          <QrCode className="size-3 text-zinc-400" />
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Auth QR Code</span>
+        </div>
+        {canManage && url && (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={pending}
+              className="flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-700 disabled:opacity-30 transition-colors"
+            >
+              <Upload className="size-3" />
+              Replace
+            </button>
+            <button
+              type="button"
+              onClick={handleRemove}
+              disabled={pending}
+              className="flex items-center gap-1 text-[11px] text-red-400 hover:text-red-600 disabled:opacity-30 transition-colors"
+            >
+              <Trash2 className="size-3" />
+              Remove
+            </button>
           </div>
-        ) : (
-          canManage ? (
-            <div className="space-y-3">
-              <p className="text-[13px] text-zinc-500">No QR code saved. Upload the authenticator QR code image for this PayPal account.</p>
-              <input
-                ref={inputRef}
-                type="file"
-                accept={PAYPAL_QR_ACCEPT}
-                className="sr-only"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) handleUpload(f);
-                  e.target.value = "";
-                }}
-              />
-              <Button variant="secondary" size="sm" onClick={() => inputRef.current?.click()} disabled={pending}>
-                <Upload className="size-3.5" />
-                {pending ? "Uploading…" : "Upload QR code"}
-              </Button>
-            </div>
-          ) : (
-            <p className="text-[13px] text-zinc-400">No QR code saved.</p>
-          )
         )}
       </div>
+
+      {url ? (
+        <div className="p-4">
+          <div className="inline-block rounded-lg border border-zinc-100 bg-zinc-50 p-2">
+            <Image
+              src={url}
+              alt="PayPal authenticator QR"
+              width={152}
+              height={152}
+              className="rounded"
+              unoptimized
+            />
+          </div>
+        </div>
+      ) : canManage ? (
+        <div className="flex flex-col items-start gap-2 px-4 py-4">
+          <p className="text-[12px] text-zinc-400">No QR code saved yet.</p>
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={pending}
+            className="flex items-center gap-1.5 text-[12px] text-zinc-500 underline hover:text-zinc-800 disabled:opacity-30 transition-colors"
+          >
+            <Upload className="size-3" />
+            {pending ? "Uploading…" : "Upload image"}
+          </button>
+        </div>
+      ) : (
+        <div className="px-4 py-4 text-[12px] text-zinc-400">No QR code saved.</div>
+      )}
     </div>
   );
 }

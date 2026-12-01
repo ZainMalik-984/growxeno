@@ -2,13 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Eye, EyeOff, RefreshCw } from "lucide-react";
+import { Eye, EyeOff, RefreshCw, Shield } from "lucide-react";
 
 import { generateLiveTotpAction, revealPaypalCredentialAction } from "@/lib/fiverr-buyer/actions";
 
 type RevealField = "password" | "authMailPassword" | "totpSecret";
 
-function CredentialRevealButton({
+function CredRow({
   paypalId,
   field,
   label,
@@ -22,15 +22,6 @@ function CredentialRevealButton({
   const [revealed, setRevealed] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  if (!hasSaved) {
-    return (
-      <div className="flex items-center justify-between py-3">
-        <span className="text-[13px] text-zinc-500">{label}</span>
-        <span className="text-[12px] text-zinc-400 italic">Not set</span>
-      </div>
-    );
-  }
-
   const reveal = () => {
     startTransition(async () => {
       const result = await revealPaypalCredentialAction({ id: paypalId, field });
@@ -40,47 +31,44 @@ function CredentialRevealButton({
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <span className="text-[13px] text-zinc-700">{label}</span>
-      {revealed !== null ? (
-        <span className="flex items-center gap-2">
-          <code className="select-all font-mono text-[13px] text-zinc-800">{revealed}</code>
+    <div className="flex items-center gap-3 px-4 py-2.5">
+      <span className="w-[80px] shrink-0 text-[11px] text-zinc-500">{label}</span>
+      {!hasSaved ? (
+        <span className="flex-1 text-[11px] italic text-zinc-300">not set</span>
+      ) : revealed !== null ? (
+        <>
+          <code className="flex-1 select-all break-all font-mono text-[11px] text-zinc-800">{revealed}</code>
           <button
             type="button"
             onClick={() => setRevealed(null)}
-            className="text-zinc-400 hover:text-zinc-700"
-            aria-label="Hide"
+            className="shrink-0 text-zinc-300 hover:text-zinc-600 transition-colors"
           >
             <EyeOff className="size-3.5" />
           </button>
-        </span>
+        </>
       ) : (
-        <button
-          type="button"
-          onClick={reveal}
-          disabled={pending}
-          className="flex items-center gap-1 text-[12px] text-zinc-500 underline hover:text-zinc-700 disabled:opacity-50"
-        >
-          <Eye className="size-3.5" />
-          {pending ? "Revealing…" : "Reveal"}
-        </button>
+        <>
+          <span className="flex-1 font-mono text-[14px] tracking-widest text-zinc-200 select-none">••••••••</span>
+          <button
+            type="button"
+            onClick={reveal}
+            disabled={pending}
+            className="shrink-0 text-zinc-300 hover:text-zinc-600 disabled:opacity-30 transition-colors"
+          >
+            {pending
+              ? <RefreshCw className="size-3.5 animate-spin" />
+              : <Eye className="size-3.5" />
+            }
+          </button>
+        </>
       )}
     </div>
   );
 }
 
-function LiveTotpButton({ paypalId, hasSaved }: { paypalId: string; hasSaved: boolean }) {
+function LiveTotpRow({ paypalId, hasSaved }: { paypalId: string; hasSaved: boolean }) {
   const [result, setResult] = useState<{ code: string; secondsRemaining: number } | null>(null);
   const [pending, startTransition] = useTransition();
-
-  if (!hasSaved) {
-    return (
-      <div className="flex items-center justify-between py-3">
-        <span className="text-[13px] text-zinc-500">Live 2FA Code</span>
-        <span className="text-[12px] text-zinc-400 italic">No TOTP secret saved</span>
-      </div>
-    );
-  }
 
   const generate = () => {
     startTransition(async () => {
@@ -91,27 +79,33 @@ function LiveTotpButton({ paypalId, hasSaved }: { paypalId: string; hasSaved: bo
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <span className="text-[13px] text-zinc-700">Live 2FA Code</span>
-      <span className="flex items-center gap-3">
-        {result && (
-          <span className="flex items-center gap-2">
-            <code className="select-all font-mono text-[18px] font-bold tracking-widest text-zinc-900">
+    <div className="flex items-center gap-3 border-t border-zinc-100 bg-zinc-50/70 px-4 py-3">
+      <span className="w-[80px] shrink-0 text-[11px] text-zinc-500">Live 2FA</span>
+      <div className="flex flex-1 items-center gap-2">
+        {result ? (
+          <>
+            <code className="font-mono text-[20px] font-bold tracking-[0.22em] text-zinc-900">
               {result.code}
             </code>
-            <span className="text-[11px] text-zinc-400">{result.secondsRemaining}s</span>
-          </span>
+            <span className="rounded-full bg-zinc-200/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500">
+              {result.secondsRemaining}s
+            </span>
+          </>
+        ) : hasSaved ? null : (
+          <span className="text-[11px] italic text-zinc-300">no secret</span>
         )}
+      </div>
+      {hasSaved && (
         <button
           type="button"
           onClick={generate}
           disabled={pending}
-          className="flex items-center gap-1 text-[12px] text-indigo-600 underline hover:text-indigo-800 disabled:opacity-50"
+          className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-indigo-500 hover:text-indigo-700 disabled:opacity-30 transition-colors"
         >
-          <RefreshCw className="size-3.5" />
-          {pending ? "Generating…" : result ? "Refresh" : "Get code"}
+          <RefreshCw className={`size-3 ${pending ? "animate-spin" : ""}`} />
+          {pending ? "…" : result ? "Refresh" : "Get code"}
         </button>
-      </span>
+      )}
     </div>
   );
 }
@@ -129,35 +123,28 @@ export function CredentialsSection({
   hasTotpSecret: boolean;
   canReveal: boolean;
 }) {
-  if (!canReveal) {
-    return (
-      <div className="rounded-xl border border-zinc-200 bg-white">
-        <div className="border-b border-zinc-100 px-5 py-3">
-          <h2 className="text-[13px] font-semibold text-ink">Credentials</h2>
-        </div>
-        <div className="px-5 py-4 text-[13px] text-zinc-500">You do not have permission to view credentials.</div>
-      </div>
-    );
-  }
-
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white">
-      <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3">
-        <h2 className="text-[13px] font-semibold text-ink">Credentials</h2>
-        <span className="flex items-center gap-1 text-[11px] text-zinc-400">
-          <svg viewBox="0 0 16 16" className="size-3" fill="none">
-            <rect x="3" y="7" width="10" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-          AES-256-GCM encrypted
-        </span>
+    <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-3">
+        <div className="flex items-center gap-1.5">
+          <Shield className="size-3 text-zinc-400" />
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Credentials</span>
+        </div>
+        <span className="text-[10px] text-zinc-300 font-mono">AES-256-GCM</span>
       </div>
-      <div className="divide-y divide-zinc-100 px-5">
-        <CredentialRevealButton paypalId={paypalId} field="password" label="Password" hasSaved={hasPassword} />
-        <CredentialRevealButton paypalId={paypalId} field="authMailPassword" label="Auth Mail Password" hasSaved={hasAuthMailPassword} />
-        <CredentialRevealButton paypalId={paypalId} field="totpSecret" label="2FA Secret" hasSaved={hasTotpSecret} />
-        <LiveTotpButton paypalId={paypalId} hasSaved={hasTotpSecret} />
-      </div>
+
+      {!canReveal ? (
+        <div className="px-4 py-3 text-[12px] text-zinc-400">No permission to view credentials.</div>
+      ) : (
+        <>
+          <div className="divide-y divide-zinc-100">
+            <CredRow paypalId={paypalId} field="password" label="Password" hasSaved={hasPassword} />
+            <CredRow paypalId={paypalId} field="authMailPassword" label="Auth Mail" hasSaved={hasAuthMailPassword} />
+            <CredRow paypalId={paypalId} field="totpSecret" label="2FA Secret" hasSaved={hasTotpSecret} />
+          </div>
+          <LiveTotpRow paypalId={paypalId} hasSaved={hasTotpSecret} />
+        </>
+      )}
     </div>
   );
 }
