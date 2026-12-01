@@ -24,6 +24,7 @@ import {
   updateOrderItemProgress,
   reassignRemainder,
   rejectTask,
+  deleteOrder,
 } from "./service";
 import { readStatsAfterSave, refreshItemStats } from "@/lib/youtube/stats-service";
 import { prepareAssignmentMessages, type AssignmentMessageOutcome } from "./assignment-notify";
@@ -529,4 +530,15 @@ export async function rejectTaskAction(input: unknown): Promise<ActionResult> {
   revalidatePath("/orders", "layout");
   revalidatePath("/dashboard");
   return { ok: true, message: "Task rejected. The team has been told." };
+}
+
+export async function deleteOrderAction(input: unknown): Promise<ActionResult> {
+  const parsed = orderIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+  const auth = await authorizeAction("orders.delete");
+  if (!auth.ok) return { ok: false, error: auth.message };
+  const result = await deleteOrder(auth.actor, parsed.data.orderId);
+  if (!result.ok) return { ok: false, error: result.error };
+  revalidatePath("/orders");
+  return { ok: true, message: "Order deleted." };
 }

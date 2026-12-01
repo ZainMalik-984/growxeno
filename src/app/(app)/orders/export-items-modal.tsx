@@ -49,6 +49,7 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
   const [workerFilter, setWorkerFilter] = useState("");
   const [statusFilters, setStatusFilters] = useState<Set<string>>(new Set(ACTIVE_STATUSES));
   const [rows, setRows] = useState<ExportItemRow[] | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -72,6 +73,7 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
       });
       if (result.ok) {
         setRows(result.rows);
+        setSelected(new Set(result.rows.map((_, i) => i)));
       } else {
         setError(result.error);
         setRows(null);
@@ -79,9 +81,13 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
     });
   }
 
+  function selectedRows() {
+    return (rows ?? []).filter((_, i) => selected.has(i));
+  }
+
   function handleCopy() {
     if (!rows) return;
-    const lines = [HEADERS.join("\t"), ...rows.map((r) => rowToValues(r).join("\t"))];
+    const lines = [HEADERS.join("\t"), ...selectedRows().map((r) => rowToValues(r).join("\t"))];
     navigator.clipboard.writeText(lines.join("\n")).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -91,7 +97,7 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
   async function handleExportExcel() {
     if (!rows) return;
     const XLSX = await import("xlsx");
-    const data = [HEADERS, ...rows.map(rowToValues)];
+    const data = [HEADERS, ...selectedRows().map(rowToValues)];
     const ws = XLSX.utils.aoa_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Items");
@@ -197,7 +203,11 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
             <div className="mt-5">
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-[13px] text-zinc-500">
-                  {rows.length === 0 ? "No items found" : `${rows.length} item${rows.length === 1 ? "" : "s"}`}
+                  {rows.length === 0
+                    ? "No items found"
+                    : selected.size === rows.length
+                      ? `${rows.length} item${rows.length === 1 ? "" : "s"}`
+                      : `${selected.size} of ${rows.length} selected`}
                 </p>
                 {rows.length > 0 && (
                   <div className="flex gap-2">
@@ -226,10 +236,20 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
                   <table className="w-full text-[12px]">
                     <thead className="sticky top-0 bg-zinc-50">
                       <tr>
+                        <th className="border-b border-zinc-200 pl-3 pr-2 py-2">
+                          <input
+                            type="checkbox"
+                            className="size-3.5 rounded accent-indigo-600"
+                            checked={selected.size === rows.length}
+                            onChange={() =>
+                              setSelected(selected.size === rows.length ? new Set() : new Set(rows.map((_, i) => i)))
+                            }
+                          />
+                        </th>
                         {HEADERS.map((h) => (
                           <th
                             key={h}
-                            className="whitespace-nowrap border-b border-zinc-200 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500 first:pl-4 last:pr-4"
+                            className="whitespace-nowrap border-b border-zinc-200 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500 last:pr-4"
                           >
                             {h}
                           </th>
@@ -238,11 +258,37 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
                     </thead>
                     <tbody className="divide-y divide-zinc-100 bg-white">
                       {rows.map((row, i) => (
-                        <tr key={i} className="hover:bg-zinc-50/60">
+                        <tr
+                          key={i}
+                          className={cn("hover:bg-zinc-50/60", !selected.has(i) && "opacity-40")}
+                          onClick={() =>
+                            setSelected((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(i)) next.delete(i);
+                              else next.add(i);
+                              return next;
+                            })
+                          }
+                        >
+                          <td className="pl-3 pr-2 py-2" onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              className="size-3.5 rounded accent-indigo-600"
+                              checked={selected.has(i)}
+                              onChange={() =>
+                                setSelected((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(i)) next.delete(i);
+                                  else next.add(i);
+                                  return next;
+                                })
+                              }
+                            />
+                          </td>
                           {rowToValues(row).map((val, j) => (
-                            <td key={j} className="whitespace-nowrap px-3 py-2 text-zinc-700 first:pl-4 last:pr-4">
+                            <td key={j} className="whitespace-nowrap px-3 py-2 text-zinc-700 last:pr-4">
                               {j === 2 && row.channelLink ? (
-                                <a href={row.channelLink} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">
+                                <a href={row.channelLink} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline" onClick={(e) => e.stopPropagation()}>
                                   {val}
                                 </a>
                               ) : (

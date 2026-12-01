@@ -1468,3 +1468,16 @@ export async function rejectTask(actor: Actor, itemId: string, reason: string): 
     await refreshOrderStatus(tx, item.orderId, actor);
   });
 }
+
+export async function deleteOrder(actor: Actor, orderId: string): Promise<ServiceResult> {
+  return runTransaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { orderNumber: true },
+    });
+    if (!order) throw new ServiceRejection("That order no longer exists.");
+
+    await tx.order.delete({ where: { id: orderId } });
+    await recordAudit(tx, actor, "order.deleted", { orderId, orderNumber: order.orderNumber });
+  });
+}

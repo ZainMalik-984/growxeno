@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, X } from "lucide-react";
+import { Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -15,7 +15,7 @@ import { DeadlineCountdown, formatDeadlineDate } from "@/components/ui/deadline"
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import type { OrderSourceInfo } from "@/lib/orders/source-info";
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-dot";
-import { changeOrderItemStatusAction } from "@/lib/orders/actions";
+import { changeOrderItemStatusAction, deleteOrderAction } from "@/lib/orders/actions";
 import { cn } from "@/lib/utils";
 
 /**
@@ -93,12 +93,14 @@ export function OrdersTable({
   showCustomer,
   showAmount,
   canPostUpdates = false,
+  canDelete = false,
 }: {
   rows: OrdersTableRow[];
   showCustomer: boolean;
   showAmount: boolean;
   /** The team posts updates on any item from the list (owner request, 2026-11-15). */
   canPostUpdates?: boolean;
+  canDelete?: boolean;
 }) {
   const [updatesId, setUpdatesId] = useState<string | null>(null);
   const router = useRouter();
@@ -153,6 +155,7 @@ export function OrdersTable({
             busy={busy}
             onAccept={accept}
             canPostUpdates={canPostUpdates}
+            canDelete={canDelete}
             onUpdates={setUpdatesId}
             onExpand={() => setExpanded((current) => new Set(current).add(order.id))}
           />
@@ -172,6 +175,7 @@ function OrderRow({
   busy,
   onAccept,
   canPostUpdates,
+  canDelete,
   onUpdates,
   onExpand,
 }: {
@@ -183,9 +187,13 @@ function OrderRow({
   busy: string | null;
   onAccept: (key: string, itemIds: string[]) => void;
   canPostUpdates: boolean;
+  canDelete: boolean;
   onUpdates: (itemId: string) => void;
   onExpand: () => void;
 }) {
+  const router = useRouter();
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deleting, startDelete] = useTransition();
   const unreadItems = order.items.filter((item) => (item.unreadUpdates ?? 0) > 0);
   // One item with news opens its updates; several open the items so each shows its own badge.
   const openUnread = () => (unreadItems.length === 1 ? onUpdates(unreadItems[0]!.id) : onExpand());
@@ -193,6 +201,19 @@ function OrderRow({
   const first = order.items[0];
   const channel = order.channels[0];
   const accepting = busy === order.id;
+
+  const handleDelete = () => {
+    startDelete(async () => {
+      const result = await deleteOrderAction({ orderId: order.id });
+      if (result.ok) {
+        toast.success("Order deleted.");
+        router.refresh();
+      } else {
+        toast.error(result.error);
+      }
+      setDeleteConfirm(false);
+    });
+  };
 
   const menu: ActionMenuItem[] = [
     ...(acceptable.length > 0
@@ -213,10 +234,31 @@ function OrderRow({
     { label: "Open order", icon: Eye, href: `/orders/${order.id}` },
     ...(order.items.length > 0 ? [{ label: open ? "Hide items" : `Show items (${order.items.length})`, icon: ListTree, onSelect: onToggle }] : []),
     ...(channel ? [{ label: isYoutube(channel.href) ? "Open on YouTube" : "Open link", icon: ExternalLink, href: channel.href, external: true }] : []),
+    ...(canDelete ? ["separator" as const, { label: "Delete order", icon: Trash2, tone: "danger" as const, onSelect: () => setDeleteConfirm(true) }] : []),
   ];
 
   return (
     <li className={cn("relative transition-colors hover:bg-zinc-50/70", open && "bg-zinc-50/70")}>
+      {deleteConfirm ? (
+        <Modal open onClose={() => setDeleteConfirm(false)} labelledBy={`delete-order-${order.id}`} className={cn(SHEET_CLASS, "sm:max-w-sm")}>
+          <div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-5 py-4">
+            <div>
+              <p className="text-xs font-medium tabular-nums text-zinc-500">Order #{order.orderNumber}</p>
+              <h2 id={`delete-order-${order.id}`} className="text-[15px] font-semibold text-zinc-900">Delete order?</h2>
+            </div>
+            <button type="button" onClick={() => setDeleteConfirm(false)} aria-label="Close" className="rounded-[8px] p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700">
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          <p className="px-5 py-4 text-[13px] text-zinc-600">This will permanently delete order #{order.orderNumber} and all its items. This cannot be undone.</p>
+          <div className="flex justify-end gap-2 border-t border-zinc-100 px-5 py-3">
+            <button type="button" onClick={() => setDeleteConfirm(false)} className="rounded-[8px] px-3.5 py-1.5 text-[13px] font-medium text-zinc-700 hover:bg-zinc-100">Cancel</button>
+            <button type="button" onClick={handleDelete} disabled={deleting} className="rounded-[8px] bg-red-600 px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-red-700 disabled:opacity-50">
+              {deleting ? "Deleting…" : "Delete"}
+            </button>
+          </div>
+        </Modal>
+      ) : null}
       <Link href={`/orders/${order.id}`} className="absolute inset-0" aria-label={`Open order #${order.orderNumber}`} />
 
       <div className={cn("grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3.5 md:items-center md:gap-x-4 md:px-5", GRID)}>

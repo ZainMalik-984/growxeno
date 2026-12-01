@@ -425,7 +425,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                 />
               ) : (
                 <>
-                  <OrdersTable canPostUpdates={visibility.allItems} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} />
+                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} />
                   {result!.page === 1 ? (
                     <LoadMoreOnScroll
                       shown={tableRows.length}
