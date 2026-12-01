@@ -24,11 +24,13 @@ export function VvroForm(props: Props) {
   const [fiverrPassword, setFiverrPassword] = useState("");
   const [error, setError] = useState<string | undefined>();
 
+  const isEdit = props.mode === "edit";
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError(undefined);
     startTransition(async () => {
-      if (props.mode === "create") {
+      if (!isEdit) {
         const result = await createVvroAccountAction({
           label,
           fiverrEmail,
@@ -49,6 +51,7 @@ export function VvroForm(props: Props) {
         });
         if (result.ok) {
           toast.success(result.message);
+          setFiverrPassword("");
         } else {
           setError(result.error);
         }
@@ -57,50 +60,44 @@ export function VvroForm(props: Props) {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <Field label="Label" htmlFor="vvro-label" required>
-        <Input
-          id="vvro-label"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          placeholder="e.g. VVRO-01"
-          required
-        />
-      </Field>
+    <form onSubmit={submit} className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Label" htmlFor="vvro-label" required>
+          <Input
+            id="vvro-label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            placeholder="e.g. VVRO-01"
+            required
+          />
+        </Field>
+        <Field label="Fiverr Email" htmlFor="vvro-fiverr-email" required>
+          <Input
+            id="vvro-fiverr-email"
+            type="email"
+            value={fiverrEmail}
+            onChange={(e) => setFiverrEmail(e.target.value)}
+            placeholder="buyer@example.com"
+            required
+          />
+        </Field>
+      </div>
 
-      <Field label="Fiverr Email" htmlFor="vvro-fiverr-email" required>
-        <Input
-          id="vvro-fiverr-email"
-          type="email"
-          value={fiverrEmail}
-          onChange={(e) => setFiverrEmail(e.target.value)}
-          placeholder="buyer@example.com"
-          required
-        />
-      </Field>
-
-      <Field
-        label={props.mode === "edit" ? "Fiverr Password (leave blank to keep current)" : "Fiverr Password"}
-        htmlFor="vvro-fiverr-password"
-      >
+      <Field label="Fiverr Password" htmlFor="vvro-fiverr-password">
         <Input
           id="vvro-fiverr-password"
           type="password"
           autoComplete="new-password"
           value={fiverrPassword}
           onChange={(e) => setFiverrPassword(e.target.value)}
-          placeholder={props.mode === "edit" ? "Enter new password to change…" : "Password"}
+          placeholder={isEdit ? "Leave blank to keep" : ""}
         />
       </Field>
 
-      {error && (
-        <p role="alert" className="text-[13px] text-red-600">
-          {error}
-        </p>
-      )}
+      {error && <p role="alert" className="text-[12px] text-red-600">{error}</p>}
 
       <Button type="submit" variant="primary" disabled={pending || !label.trim() || !fiverrEmail.trim()}>
-        {pending ? "Saving…" : props.mode === "create" ? "Create VVRO" : "Save changes"}
+        {pending ? "Saving…" : isEdit ? "Save changes" : "Create VVRO"}
       </Button>
     </form>
   );

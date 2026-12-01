@@ -26,11 +26,14 @@ export function PaypalForm(props: Props) {
   const [totpSecret, setTotpSecret] = useState("");
   const [error, setError] = useState<string | undefined>();
 
+  const isEdit = props.mode === "edit";
+  const blank = isEdit ? "Leave blank to keep" : "";
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setError(undefined);
     startTransition(async () => {
-      if (props.mode === "create") {
+      if (!isEdit) {
         const result = await createPaypalAccountAction({
           email,
           authMailEmail: authMailEmail || undefined,
@@ -65,68 +68,57 @@ export function PaypalForm(props: Props) {
     });
   };
 
-  const isEdit = props.mode === "edit";
-  const placeholder = isEdit ? "Enter new value to change…" : "";
-
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="space-y-3">
       <Field label="PayPal Email" htmlFor="pp-email" required>
-        <Input
-          id="pp-email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
+        <Input id="pp-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
       </Field>
 
-      <Field label={isEdit ? "Password (leave blank to keep)" : "Password"} htmlFor="pp-password">
-        <Input
-          id="pp-password"
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={placeholder}
-        />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Password" htmlFor="pp-password">
+          <Input
+            id="pp-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder={blank}
+          />
+        </Field>
+        <Field label="Auth Mail Email" htmlFor="pp-auth-mail-email">
+          <Input
+            id="pp-auth-mail-email"
+            type="email"
+            value={authMailEmail}
+            onChange={(e) => setAuthMailEmail(e.target.value)}
+            placeholder="recovery@example.com"
+          />
+        </Field>
+      </div>
 
-      <Field label="Auth Mail Email" htmlFor="pp-auth-mail-email">
-        <Input
-          id="pp-auth-mail-email"
-          type="email"
-          value={authMailEmail}
-          onChange={(e) => setAuthMailEmail(e.target.value)}
-          placeholder="recovery@example.com"
-        />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Auth Mail Password" htmlFor="pp-auth-mail-password">
+          <Input
+            id="pp-auth-mail-password"
+            type="password"
+            autoComplete="new-password"
+            value={authMailPassword}
+            onChange={(e) => setAuthMailPassword(e.target.value)}
+            placeholder={blank}
+          />
+        </Field>
+        <Field label="2FA Secret" htmlFor="pp-totp" hint="Base32 key, not a one-time code">
+          <Input
+            id="pp-totp"
+            value={totpSecret}
+            onChange={(e) => setTotpSecret(e.target.value)}
+            placeholder={isEdit ? blank : "JBSWY3DPEHPK3PXP"}
+            className="font-mono"
+          />
+        </Field>
+      </div>
 
-      <Field label={isEdit ? "Auth Mail Password (leave blank to keep)" : "Auth Mail Password"} htmlFor="pp-auth-mail-password">
-        <Input
-          id="pp-auth-mail-password"
-          type="password"
-          autoComplete="new-password"
-          value={authMailPassword}
-          onChange={(e) => setAuthMailPassword(e.target.value)}
-          placeholder={placeholder}
-        />
-      </Field>
-
-      <Field label={isEdit ? "2FA Secret (leave blank to keep)" : "2FA Secret"} htmlFor="pp-totp" hint="The base32 key shown when setting up 2FA (not a one-time code)">
-        <Input
-          id="pp-totp"
-          value={totpSecret}
-          onChange={(e) => setTotpSecret(e.target.value)}
-          placeholder={isEdit ? placeholder : "JBSWY3DPEHPK3PXP"}
-          className="font-mono"
-        />
-      </Field>
-
-      {error && (
-        <p role="alert" className="text-[13px] text-red-600">
-          {error}
-        </p>
-      )}
+      {error && <p role="alert" className="text-[12px] text-red-600">{error}</p>}
 
       <Button type="submit" variant="primary" disabled={pending || !email.trim()}>
         {pending ? "Saving…" : isEdit ? "Save changes" : "Create PayPal account"}
