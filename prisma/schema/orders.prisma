@@ -386,6 +386,9 @@ model OrderItem {
   @@index([categoryId])
   @@index([status])
   @@index([status, finishedAt])
+  // Trigram indexes for ILIKE '%q%' search (global search, docs/DATABASE.md). Declared here — with ops: raw("gin_trgm_ops") —
+  // which requires the `pg_trgm` extension (already enabled).
+  @@index([channelLink(ops: raw("gin_trgm_ops"))], type: Gin, map: "order_items_channel_link_trgm_idx")
   @@map("order_items")
 }
 

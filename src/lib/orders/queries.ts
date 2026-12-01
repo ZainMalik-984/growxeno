@@ -218,6 +218,7 @@ function buildOrderListWhere(
                 { category: { name: { contains: search, mode: "insensitive" } } },
                 { worker: { fullName: { contains: search, mode: "insensitive" } } },
                 { outsourcedWorker: { name: { contains: search, mode: "insensitive" } } },
+                { channelLink: { contains: search, mode: "insensitive" } },
                 {
                   links: {
                     some: {
