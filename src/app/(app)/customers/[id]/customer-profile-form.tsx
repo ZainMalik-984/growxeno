@@ -43,8 +43,7 @@ export function CustomerProfileForm({ customer, onSaved }: { customer: CustomerD
   const [pending, startTransition] = useTransition();
   const [values, setValues] = useState<CustomerFieldValues>({
     name: customer.name,
-    // Shown empty when it is just the name, so changing the name carries it along (2026-11-15).
-    username: customer.username === customer.name ? "" : customer.username,
+    username: customer.username,
     type: customer.type,
     email: customer.email ?? "",
     phone: customer.phone ?? "",
