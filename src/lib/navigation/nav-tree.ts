@@ -117,6 +117,8 @@ export const NAVIGATION: readonly NavSection[] = [
         children: [
           { label: "Accounts", href: "/fiverr-accounts", permission: "fiverr_accounts.view", implemented: true, exact: true },
           { label: "Gigs", href: "/fiverr-accounts/gigs", permission: "fiverr_accounts.view", implemented: true },
+          { label: "VVRO", href: "/fiverr-accounts/vvro", permission: "vvro_accounts.view", implemented: true },
+          { label: "PayPal Accounts", href: "/fiverr-accounts/paypal", permission: "vvro_accounts.view", implemented: true },
         ],
       },
       { label: "Email Accounts", href: "/email-accounts", icon: "email", permission: "email_accounts.view", implemented: true },

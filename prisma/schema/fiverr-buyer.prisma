@@ -1,0 +1,102 @@
+// ---------------------------------------------------------------------------
+// VVRO (Fiverr Buyer Accounts) and their PayPal accounts — owner request,
+// 2026-12-02.
+//
+// A VVRO is a Fiverr buyer profile used to place orders. Each holds its own
+// Fiverr login (encrypted at rest, same scheme as FiverrAccount) and links to
+// one or more PayPal accounts used for payment.
+//
+// At most ONE PayPal is active-and-assigned to a VVRO at any time. When a
+// PayPal is marked Blocked the VVRO becomes unassigned and a new one can be
+// attached. VvroPaypalEvent is an append-only log of every assignment/block.
+//
+// All credential fields (passwords, TOTP secrets) are AES-256-GCM ciphertext
+// via src/lib/crypto/secret-box.ts. The QR code image is stored in Supabase
+// Storage bucket "paypal-qr-codes" and only the URL is persisted here.
+// ---------------------------------------------------------------------------
+
+enum PaypalAccountStatus {
+  ACTIVE
+  BLOCKED
+
+  @@map("paypal_account_status")
+}
+
+model VvroAccount {
+  id    String @id @default(uuid()) @db.Uuid
+  /// Human-readable label for this buyer profile, e.g. "VVRO-01".
+  label String @db.VarChar(160)
+
+  fiverrEmail             String  @map("fiverr_email") @db.VarChar(320)
+  /// AES-256-GCM ciphertext — never selected by list queries; revealed only
+  /// on explicit action gated on `vvro_accounts.credentials.view`.
+  fiverrPasswordEncrypted String? @map("fiverr_password_encrypted") @db.Text
+
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  paypalAccounts PaypalAccount[]
+  paypalEvents   VvroPaypalEvent[]
+
+  @@index([isActive])
+  @@map("vvro_accounts")
+}
+
+model PaypalAccount {
+  id String @id @default(uuid()) @db.Uuid
+
+  email String @db.VarChar(320)
+
+  /// AES-256-GCM ciphertext for the PayPal account password.
+  passwordEncrypted String? @map("password_encrypted") @db.Text
+
+  /// The recovery/auth email address for this PayPal (plain — not a credential).
+  authMailEmail String? @map("auth_mail_email") @db.VarChar(320)
+  /// AES-256-GCM ciphertext for the auth-mail account password.
+  authMailPasswordEncrypted String? @map("auth_mail_password_encrypted") @db.Text
+
+  /// AES-256-GCM ciphertext for the base32 TOTP secret (shown when setting up
+  /// 2FA on the PayPal account). Used to derive the live 6-digit code.
+  totpSecretEncrypted String? @map("totp_secret_encrypted") @db.Text
+
+  /// Full public Supabase Storage URL for the authenticator QR code image.
+  qrCodeUrl String? @map("qr_code_url") @db.Text
+
+  status PaypalAccountStatus @default(ACTIVE)
+
+  /// The VVRO currently using this PayPal. Null = unassigned.
+  /// At most one PayPal per VVRO has a non-null vvroAccountId.
+  vvroAccountId String?      @map("vvro_account_id") @db.Uuid
+  vvroAccount   VvroAccount? @relation(fields: [vvroAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  events VvroPaypalEvent[]
+
+  @@index([status])
+  @@index([vvroAccountId])
+  @@map("paypal_accounts")
+}
+
+/// Append-only log of every assignment, unassignment, and block event between
+/// a VVRO and a PayPal account. Never updated or deleted.
+model VvroPaypalEvent {
+  id String @id @default(uuid()) @db.Uuid
+
+  vvroAccountId   String        @map("vvro_account_id") @db.Uuid
+  vvroAccount     VvroAccount   @relation(fields: [vvroAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  paypalAccountId String        @map("paypal_account_id") @db.Uuid
+  paypalAccount   PaypalAccount @relation(fields: [paypalAccountId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  /// "assigned" | "blocked" | "unassigned"
+  action     String @db.VarChar(50)
+  actorLabel String @map("actor_label") @db.VarChar(255)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([vvroAccountId, createdAt])
+  @@index([paypalAccountId])
+  @@map("vvro_paypal_events")
+}

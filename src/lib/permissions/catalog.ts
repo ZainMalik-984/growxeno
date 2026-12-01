@@ -37,6 +37,7 @@ export const PERMISSION_MODULES = [
   "fiverr_accounts",
   "email_accounts",
   "inquiries",
+  "vvro_accounts",
 ] as const;
 
 export type PermissionModule = (typeof PERMISSION_MODULES)[number];
@@ -150,6 +151,11 @@ export const PERMISSION_CATALOG = [
   { key: "fiverr_accounts.manage", name: "Manage Fiverr accounts", module: "fiverr_accounts", description: "Create and edit Fiverr accounts and gigs. Also grants fiverr_accounts.stats.manage." },
   { key: "fiverr_accounts.stats.manage", name: "Manage Fiverr gig stats", module: "fiverr_accounts", description: "ADDED. Add and edit daily gig stats (impressions, clicks, orders) without full account management access." },
   { key: "fiverr_accounts.credentials.view", name: "View Fiverr PayPal credentials", module: "fiverr_accounts", description: "Reveal a Fiverr account's PayPal password. Separate from just seeing that the account exists." },
+
+  // --- VVRO (Fiverr Buyer Accounts) + PayPal — owner request, 2026-12-02 --
+  { key: "vvro_accounts.view", name: "View VVRO accounts", module: "vvro_accounts", description: "See VVRO buyer profiles and PayPal accounts." },
+  { key: "vvro_accounts.manage", name: "Manage VVRO accounts", module: "vvro_accounts", description: "Create and edit VVRO accounts and PayPal accounts, assign and block PayPals." },
+  { key: "vvro_accounts.credentials.view", name: "View VVRO credentials", module: "vvro_accounts", description: "Reveal encrypted passwords and TOTP secrets on VVRO and PayPal accounts. Audit-logged on every reveal." },
 
   // --- Reports (specification Section 8) ----------------------------------
   { key: "reports.view", name: "Access reports", module: "reports", description: "Enter the reports area." },
