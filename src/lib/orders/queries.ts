@@ -725,6 +725,93 @@ export type BoardItemRow = {
  */
 export const BOARD_ITEM_LIMIT = 300;
 
+export type FlatOrderItemFilters = {
+  outsourcedWorkerId?: string;
+  itemStatus?: OrderItemStatus | OrderItemStatus[];
+  page?: number;
+  pageSize?: number;
+};
+
+export type FlatOrderItemRow = {
+  id: string;
+  orderNumber: number;
+  serviceName: string;
+  channelLink: string | null;
+  status: OrderItemStatus;
+  outsourcedWorker: { id: string; name: string } | null;
+  startingCount: number | null;
+  targetCount: number | null;
+  currentCount: number | null;
+  deadline: Date | null;
+  assignedAt: Date | null;
+};
+
+export type FlatOrderItemResult = {
+  rows: FlatOrderItemRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pageCount: number;
+};
+
+/** Flat cross-order item list for the Order Items view and export. */
+export async function listFlatOrderItems(
+  filters: FlatOrderItemFilters,
+  scope: OrderScope,
+  options: { limit?: number } = {},
+): Promise<FlatOrderItemResult> {
+  const and: Prisma.OrderItemWhereInput[] = [];
+  if (filters.outsourcedWorkerId) and.push({ outsourcedWorkerId: filters.outsourcedWorkerId });
+  if (filters.itemStatus) {
+    and.push({ status: Array.isArray(filters.itemStatus) ? { in: filters.itemStatus } : filters.itemStatus });
+  }
+  if (scope.mode === "ASSIGNED") and.push(assignedItemWhere(scope));
+  const where: Prisma.OrderItemWhereInput = and.length > 0 ? { AND: and } : {};
+
+  const page = Math.max(1, filters.page ?? 1);
+  const pageSize = filters.pageSize ?? ORDERS_PAGE_SIZE;
+
+  const [items, total] = await Promise.all([
+    prisma.orderItem.findMany({
+      where,
+      select: {
+        id: true,
+        status: true,
+        channelLink: true,
+        startingCount: true,
+        targetCount: true,
+        currentCount: true,
+        deadline: true,
+        assignedAt: true,
+        order: { select: { orderNumber: true } },
+        service: { select: { name: true, category: { select: { name: true } } } },
+        outsourcedWorker: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      ...(options.limit != null ? { take: options.limit } : { take: pageSize, skip: (page - 1) * pageSize }),
+    }),
+    prisma.orderItem.count({ where }),
+  ]);
+
+  const rows: FlatOrderItemRow[] = items.map((item) => ({
+    id: item.id,
+    orderNumber: item.order.orderNumber,
+    serviceName: serviceLabel(item.service.name, item.service.category.name),
+    channelLink: item.channelLink,
+    status: item.status,
+    outsourcedWorker: item.outsourcedWorker,
+    startingCount: item.startingCount,
+    targetCount: item.targetCount,
+    currentCount: item.currentCount,
+    deadline: item.deadline,
+    assignedAt: item.assignedAt,
+  }));
+
+  const resolvedPageSize = options.limit ?? pageSize;
+  const pageCount = resolvedPageSize > 0 ? Math.ceil(total / resolvedPageSize) : 1;
+  return { rows, total, page, pageSize: resolvedPageSize, pageCount };
+}
+
 /**
  * Flat, cross-order items for the Jira-style board
  * (`src/app/(app)/orders/orders-board.tsx`) — a SEPARATE flat query rather

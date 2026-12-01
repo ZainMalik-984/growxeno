@@ -4,7 +4,7 @@ import { WorkerTasksTable, type WorkerTaskRow } from "./worker-tasks-table";
 import { safeExternalHref } from "@/lib/orders/url-normalize";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
 import Link from "next/link";
-import { Columns3, Inbox, type LucideIcon, Plus, Rows3 } from "lucide-react";
+import { Columns3, Inbox, type LucideIcon, List, Plus, Rows3 } from "lucide-react";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -21,6 +21,7 @@ import { boardItemWhere, isAssignedToIdentity } from "@/lib/orders/assignment";
 import {
   listAssignableWorkers,
   listBoardItems,
+  listFlatOrderItems,
   listOrders,
   countOrdersByStatus,
   MAX_PAGE_SIZE,
@@ -34,6 +35,7 @@ import { STAT_KEY_LABELS } from "@/lib/services/tracked-stats";
 import { orderVisibility } from "@/lib/orders/visibility";
 import { listAssignableServices } from "@/lib/services/queries";
 import { ORDER_ITEM_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_VALUES } from "@/lib/orders/state-machine";
+import type { OrderItemStatus } from "@/generated/prisma/client";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { cn } from "@/lib/utils";
 import { canTransitionItem } from "@/lib/orders/state-machine";
@@ -48,6 +50,8 @@ import { OrdersTable, type OrdersTableRow } from "./orders-table";
 import { channelLinks, shortLink, toOrdersTableRows } from "./order-table-rows";
 import { LoadMoreOnScroll } from "./load-more";
 import { parseQuery } from "@/lib/validation/url-params";
+import { OrderItemsTable } from "./order-items-table";
+import { ExportItemsModal } from "./export-items-modal";
 
 export const metadata: Metadata = { title: "Orders" };
 
@@ -81,6 +85,10 @@ const searchParamsSchema = z.object({
   view: z.enum(["list", "board"]).catch("list"),
   // An External Worker's task tabs (2026-11-11): "To do" (pending, processing, refill) by default.
   task: z.enum(WORKER_TASK_VIEWS).catch("active"),
+  // Orders / Order Items view toggle.
+  mode: z.enum(["orders", "items"]).catch("orders"),
+  // Filter for the Order Items view: maps to OrderItemStatus.
+  itemStatus: z.enum(["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"]).optional().catch(undefined),
   // A task opened from its accept link (2026-11-11): shows that task's popup.
   open: z.uuid().optional().catch(undefined),
   // A task's updates opened from a notification (2026-11-11).
@@ -101,6 +109,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const canViewAll = scope === "ALL";
   const orderScope: OrderScope = canViewAll ? { mode: "ALL" } : { mode: "ASSIGNED", ...identity };
   const isBoardView = params.view === "board";
+  const isItemsMode = params.mode === "items" && !isBoardView;
   const seesSource = visibility.orderDetails && visibility.parties;
   const listFilters: OrderListFilters = {
     page: params.page,
@@ -139,8 +148,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   // One round of queries in parallel (2026-11-16, page speed): the worker's tasks and the unread
   // badges no longer wait for the rest.
-  const [result, customers, workers, outsourcedWorkers, services, categories, boardItems, statusCounts, fiverrAccounts, workerTasks, unreadByItem] = await Promise.all([
-    isBoardView || showTasks ? Promise.resolve(null) : listOrders(listFilters, orderScope),
+  const [result, customers, workers, outsourcedWorkers, services, categories, boardItems, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult] = await Promise.all([
+    isBoardView || showTasks || isItemsMode ? Promise.resolve(null) : listOrders(listFilters, orderScope),
     isBoardView || !visibility.pickers.customers ? Promise.resolve([]) : listAssignableCustomers(),
     isBoardView || !visibility.pickers.workers ? Promise.resolve([]) : listAssignableWorkers(),
     isBoardView || !visibility.pickers.workers ? Promise.resolve([]) : listAssignableOutsourcedWorkers(),
@@ -151,6 +160,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     isBoardView || !seesSource ? Promise.resolve([]) : listFiverrAccountOptions(),
     showTasks && !isBoardView ? listWorkerTasks(identity, { view: params.task, search: params.q, focusId: params.open }) : Promise.resolve(null),
     isBoardView ? Promise.resolve({} as Record<string, number>) : unreadUpdatesByItem(actor.user.id),
+    isItemsMode && !showTasks
+      ? listFlatOrderItems(
+          { outsourcedWorkerId: params.outsourcedWorker, itemStatus: params.itemStatus ?? undefined, page: params.page, pageSize: params.size },
+          orderScope,
+        )
+      : Promise.resolve(null),
   ]);
 
   const buildHref = (target: number) => {
@@ -230,31 +245,64 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       <header className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-zinc-900">Orders</h1>
         <div className="flex items-center gap-2">
-          <nav aria-label="Orders view" className="hidden h-9 gap-1 rounded-[9px] bg-zinc-200/60 p-1 ring-1 ring-inset ring-zinc-200/70 md:inline-flex">
-            {([
-              ["list", "List", Rows3],
-              ["board", "Board", Columns3],
-            ] as const).map(([view, label, Icon]) => {
-              const active = isBoardView === (view === "board");
-              return (
-                <Link
-                  key={view}
-                  href={viewHref(params, view)}
-                  aria-current={active ? "true" : undefined}
-                  title={view === "board" ? "Drag an item to change its status" : undefined}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-[6px] px-3 text-[13px] font-medium transition",
-                    active
-                      ? "bg-white text-zinc-900 shadow-[0_1px_2px_rgba(16,24,40,0.08),0_0_0_1px_rgba(16,24,40,0.04)]"
-                      : "text-zinc-500 hover:text-zinc-800",
-                  )}
-                >
-                  <Icon aria-hidden="true" className="size-3.5" />
-                  {label}
-                </Link>
-              );
-            })}
-          </nav>
+          {/* Orders / Order Items mode toggle — hidden for external workers who get the task view */}
+          {!showTasks && (
+            <nav aria-label="Orders mode" className="hidden h-9 gap-1 rounded-[9px] bg-zinc-200/60 p-1 ring-1 ring-inset ring-zinc-200/70 md:inline-flex">
+              {([
+                ["orders", "Orders", Rows3],
+                ["items", "Items", List],
+              ] as const).map(([mode, label, Icon]) => {
+                const active = params.mode === mode;
+                return (
+                  <Link
+                    key={mode}
+                    href={modeHref(params, mode)}
+                    aria-current={active ? "true" : undefined}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-[6px] px-3 text-[13px] font-medium transition",
+                      active
+                        ? "bg-white text-zinc-900 shadow-[0_1px_2px_rgba(16,24,40,0.08),0_0_0_1px_rgba(16,24,40,0.04)]"
+                        : "text-zinc-500 hover:text-zinc-800",
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="size-3.5" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+          {!showTasks && !isBoardView && (
+            <nav aria-label="Orders view" className="hidden h-9 gap-1 rounded-[9px] bg-zinc-200/60 p-1 ring-1 ring-inset ring-zinc-200/70 md:inline-flex">
+              {([
+                ["list", "List", Rows3],
+                ["board", "Board", Columns3],
+              ] as const).map(([view, label, Icon]) => {
+                const active = isBoardView === (view === "board");
+                return (
+                  <Link
+                    key={view}
+                    href={viewHref(params, view)}
+                    aria-current={active ? "true" : undefined}
+                    title={view === "board" ? "Drag an item to change its status" : undefined}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-[6px] px-3 text-[13px] font-medium transition",
+                      active
+                        ? "bg-white text-zinc-900 shadow-[0_1px_2px_rgba(16,24,40,0.08),0_0_0_1px_rgba(16,24,40,0.04)]"
+                        : "text-zinc-500 hover:text-zinc-800",
+                    )}
+                  >
+                    <Icon aria-hidden="true" className="size-3.5" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+          {/* Export items — always visible to admins/employees */}
+          {visibility.orderDetails && !showTasks && (
+            <ExportItemsModal outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, name: w.name }))} />
+          )}
           {canCreate ? (
             <Link
               href="/orders/new"
@@ -315,6 +363,31 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                 />
               )}
             </Card>
+          </div>
+        ) : isItemsMode && flatItemsResult ? (
+          <div className="space-y-4">
+            <ItemStatusTabs params={params} />
+            <OrderFilterBar
+              initialSearch={params.q ?? ""}
+              customers={[]}
+              fiverrAccounts={[]}
+              workers={[]}
+              outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, label: w.name }))}
+              services={[]}
+              categories={[]}
+              showSource={false}
+              showRequests={false}
+            />
+            <OrderItemsTable rows={flatItemsResult.rows} />
+            {flatItemsResult.page === 1 ? (
+              <LoadMoreOnScroll
+                shown={flatItemsResult.rows.length}
+                total={flatItemsResult.total}
+                nextHref={sizeHref(params, Math.min(MAX_PAGE_SIZE, params.size + ORDERS_PAGE_SIZE))}
+                atMax={params.size >= MAX_PAGE_SIZE}
+                nextPageHref={buildHref(2)}
+              />
+            ) : null}
           </div>
         ) : (
           <div className="space-y-4">
@@ -533,6 +606,71 @@ function viewHref(params: Record<string, unknown>, view: "list" | "board"): stri
     url.set(key, String(value));
   }
   if (view !== "list") url.set("view", view);
+  const search = url.toString();
+  return search ? `/orders?${search}` : "/orders";
+}
+
+function modeHref(params: Record<string, unknown>, mode: "orders" | "items"): string {
+  const url = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (key === "mode" || key === "page" || key === "itemStatus" || key === "status" || value === undefined) continue;
+    if (key === "size" && value === ORDERS_PAGE_SIZE) continue;
+    url.set(key, String(value));
+  }
+  if (mode !== "orders") url.set("mode", mode);
+  const search = url.toString();
+  return search ? `/orders?${search}` : "/orders";
+}
+
+const ITEM_STATUS_TAB_VALUES: ReadonlyArray<OrderItemStatus> = ["PENDING", "PROCESSING", "REFILL", "DONE", "CANCELLED"];
+
+function ItemStatusTabs({ params }: { params: Record<string, unknown> }) {
+  const selected = (params.itemStatus as OrderItemStatus | undefined) ?? null;
+  return (
+    <nav aria-label="Item status" className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+      <ul className="flex w-max min-w-full gap-1 border-b border-zinc-200/80">
+        <li>
+          <Link
+            href={itemStatusHref(params, null)}
+            aria-current={selected === null ? "true" : undefined}
+            className={cn(
+              "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
+              selected === null ? "border-indigo-600 text-zinc-900" : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
+            )}
+          >
+            All
+          </Link>
+        </li>
+        {ITEM_STATUS_TAB_VALUES.map((status) => {
+          const isActive = status === selected;
+          return (
+            <li key={status}>
+              <Link
+                href={itemStatusHref(params, status)}
+                aria-current={isActive ? "true" : undefined}
+                className={cn(
+                  "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
+                  isActive ? "border-indigo-600 text-zinc-900" : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
+                )}
+              >
+                {ORDER_ITEM_STATUS_LABELS[status]}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function itemStatusHref(params: Record<string, unknown>, status: OrderItemStatus | null): string {
+  const url = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (key === "itemStatus" || key === "page" || value === undefined) continue;
+    if (key === "size" && value === ORDERS_PAGE_SIZE) continue;
+    url.set(key, String(value));
+  }
+  if (status) url.set("itemStatus", status);
   const search = url.toString();
   return search ? `/orders?${search}` : "/orders";
 }
