@@ -17,6 +17,8 @@ export interface ParsedFiverrOrder {
   currency: string;
   deliveryDays: number;
   orderDate: Date;
+  /** Buyer-supplied requirements extracted from the email body, if present. */
+  requirements: string | null;
 }
 
 // Fiverr order IDs follow the pattern FO followed by 9–12 hex characters (e.g. FO61C3B42DD82).
@@ -25,7 +27,8 @@ const ORDER_ID_RE = /\b(FO[0-9A-Fa-f]{9,12})\b/;
 // Subject patterns Fiverr uses for new order notifications.
 // "You have a new order! Order #FO..." or "New order: Gig Title"
 // "Great news: You've received an order from <buyer>"
-const NEW_ORDER_SUBJECT_RE = /new order|received an order/i;
+// "Great news: You've received a milestones order from <buyer>"
+const NEW_ORDER_SUBJECT_RE = /new order|received an? (?:\w+ )*order/i;
 
 // Amount: "$25.00" or "USD 25.00" in the email body
 const AMOUNT_RE = /\$\s*([\d,]+(?:\.\d{1,2})?)/;
@@ -53,6 +56,7 @@ function extractDeliveryDays(html: string, text: string): number {
  *   "New order from John: Gig Title"
  *   "New Order: Gig Title from John"
  *   "You have a new order from John!"
+ *   "Great news: You've received a milestones order from John"
  */
 function extractBuyerAndGig(
   subject: string,
@@ -66,8 +70,12 @@ function extractBuyerAndGig(
   m = subject.match(/new order:\s*(.+?) from (.+)/i);
   if (m) return { buyerName: m[2].trim(), gigTitle: m[1].trim() };
 
-  // "You have a new order from <buyer>" / "You've received an order from <buyer>"
-  m = subject.match(/(?:new order|received an order) from ([^!.]+)/i);
+  // "received a[n] [<type>] order from <buyer>" — covers standard and milestones
+  m = subject.match(/received an? (?:\w+ )*order from ([^!.]+)/i);
+  if (m) return { buyerName: m[1].trim(), gigTitle: "" };
+
+  // "You have a new order from <buyer>"
+  m = subject.match(/new order from ([^!.]+)/i);
   if (m) return { buyerName: m[1].trim(), gigTitle: "" };
 
   // Fall back: try to find a buyer name in the HTML ("Hi <name>" or "from <name>")
@@ -76,6 +84,39 @@ function extractBuyerAndGig(
     ?? "Unknown";
 
   return { buyerName: htmlBuyer.trim(), gigTitle: subject.replace(/new order/i, "").trim() };
+}
+
+/**
+ * Extract the buyer-supplied order requirements from the email body.
+ * Fiverr includes these in a section labelled "Requirements" or similar.
+ */
+function extractRequirements(html: string, text: string): string | null {
+  // HTML: strip tags from a "requirements" section
+  // Pattern 1: table row with "Requirements" header followed by content cell
+  let m = html.match(/requirements?\s*<\/[^>]+>\s*(?:<[^>]+>\s*)*([^<]{15,})/i);
+  if (m) {
+    const v = m[1].trim();
+    if (v) return v;
+  }
+
+  // Pattern 2: look for a div/td labelled "Order Requirements" or "Requirements:"
+  // then grab all text content up to the next section boundary
+  const reqSection = html.match(
+    /(?:order )?requirements?:?[^<]*<\/[^>]+>([\s\S]{15,500}?)(?:<(?:h[1-6]|table|hr)|$)/i,
+  );
+  if (reqSection) {
+    const stripped = reqSection[1].replace(/<[^>]+>/g, " ").replace(/\s{2,}/g, " ").trim();
+    if (stripped.length >= 10) return stripped;
+  }
+
+  // Plain text fallback
+  m = text.match(/(?:order )?requirements?:?\s*\r?\n([\s\S]{10,500}?)(?:\r?\n\r?\n|$)/i);
+  if (m) {
+    const v = m[1].trim();
+    if (v.length >= 10) return v;
+  }
+
+  return null;
 }
 
 /**
@@ -96,6 +137,7 @@ export function parseFiverrOrderEmail(
   const { buyerName, gigTitle } = extractBuyerAndGig(subject, html);
   const amount = extractAmount(html, text);
   const deliveryDays = extractDeliveryDays(html, text);
+  const requirements = extractRequirements(html, text);
 
   return {
     orderId,
@@ -105,5 +147,6 @@ export function parseFiverrOrderEmail(
     currency: "USD",
     deliveryDays,
     orderDate: date,
+    requirements,
   };
 }

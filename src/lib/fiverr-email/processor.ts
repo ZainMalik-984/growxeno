@@ -43,6 +43,7 @@ async function executeOrderCreation(
 
   const gigNote = parsed.gigTitle ? ` Gig: ${parsed.gigTitle}.` : "";
   const buyerNote = parsed.buyerName ? ` Buyer: ${parsed.buyerName}.` : "";
+  const requirementsNote = parsed.requirements ? `\n\nRequirements:\n${parsed.requirements}` : "";
 
   return prisma.$transaction(async (tx) => {
     const customerId = parsed.buyerName
@@ -59,7 +60,7 @@ async function executeOrderCreation(
         totalAmount: parsed.amount,
         currency: parsed.currency,
         customerId,
-        notes: `Auto-imported from Fiverr email.${buyerNote}${gigNote}`,
+        notes: `Auto-imported from Fiverr email.${buyerNote}${gigNote}${requirementsNote}`,
         createdById: creator.id,
       },
       select: { id: true, orderNumber: true },

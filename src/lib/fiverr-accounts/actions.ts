@@ -399,6 +399,8 @@ export type TestFetchResult =
           deliveryDays: number;
           /** Non-null when this Fiverr order ID already has an order in the system. */
           existingOrderId: string | null;
+          /** Buyer-supplied requirements extracted from the email body, if present. */
+          requirements: string | null;
         } | null;
       }>;
     }
@@ -416,6 +418,7 @@ const createFromEmailSchema = z.object({
   amount: z.coerce.number().min(0),
   deliveryDays: z.coerce.number().int().min(0).optional(),
   emailDate: z.string(),
+  requirements: z.string().max(5000).nullable().optional(),
 });
 
 export async function createOrderFromEmailAction(input: unknown): Promise<CreateOrderFromEmailActionResult> {
@@ -436,6 +439,7 @@ export async function createOrderFromEmailAction(input: unknown): Promise<Create
       currency: "USD",
       deliveryDays: parsed.data.deliveryDays ?? 0,
       orderDate: new Date(parsed.data.emailDate),
+      requirements: parsed.data.requirements ?? null,
     },
     parsed.data.accountId,
   );
@@ -525,6 +529,7 @@ export async function testFetchEmailsAction(input: unknown): Promise<TestFetchRe
             amount: e.parsed.amount,
             deliveryDays: e.parsed.deliveryDays,
             existingOrderId: existingMap.get(e.parsed.orderId) ?? null,
+            requirements: e.parsed.requirements ?? null,
           }
         : null,
     })),

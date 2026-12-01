@@ -132,6 +132,7 @@ export function GmailMonitoringSection({
         amount: parsed.amount,
         deliveryDays: parsed.deliveryDays,
         emailDate,
+        requirements: parsed.requirements ?? null,
       });
       setCreatingId(null);
       if (result.ok) {
@@ -304,6 +305,12 @@ export function GmailMonitoringSection({
                                   <span><span className="text-zinc-400">Delivery</span> {email.parsed.deliveryDays}d</span>
                                 )}
                               </div>
+                              {email.parsed.requirements && (
+                                <div className="mt-1.5 rounded-md border border-zinc-200 bg-white p-2">
+                                  <p className="mb-0.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Requirements</p>
+                                  <p className="whitespace-pre-wrap text-[12px] text-zinc-700">{email.parsed.requirements}</p>
+                                </div>
+                              )}
                               <div className="mt-2 flex items-center gap-2">
                                 {inSystem ? (
                                   <a
