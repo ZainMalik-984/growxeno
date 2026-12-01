@@ -48,6 +48,7 @@ function order(overrides: Partial<OrdersTableRow> = {}): OrdersTableRow {
     id: "order-3",
     orderNumber: 3,
     customerName: "Said",
+    status: "PENDING",
     statusLabel: "Processing",
     statusTone: "progress",
     deadline: null,
