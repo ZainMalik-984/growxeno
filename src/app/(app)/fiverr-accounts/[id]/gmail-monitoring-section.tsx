@@ -2,12 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Mail, CheckCircle, XCircle, AlertCircle, Loader2 } from "lucide-react";
+import { Mail, CheckCircle, XCircle, AlertCircle, Loader2, PlusCircle, ExternalLink } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import {
   clearGmailAppPasswordAction,
+  createOrderFromEmailAction,
   revealGmailAppPasswordAction,
   setEmailMonitoringAction,
   setGmailAppPasswordAction,
@@ -50,6 +51,10 @@ export function GmailMonitoringSection({
   const [testTo, setTestTo] = useState(() => new Date().toISOString().slice(0, 10));
   const [testResult, setTestResult] = useState<TestFetchResult | null>(null);
   const [testing, setTesting] = useState(false);
+
+  // Per-email order creation state
+  const [creatingId, setCreatingId] = useState<string | null>(null);
+  const [createdMap, setCreatedMap] = useState<Record<string, { orderId: string; orderNumber: number }>>({});
 
   const savePassword = () => {
     if (!passwordInput.trim()) return;
@@ -113,6 +118,28 @@ export function GmailMonitoringSection({
       const result = await testFetchEmailsAction({ accountId, from: testFrom, to: testTo });
       setTesting(false);
       setTestResult(result);
+    });
+  };
+
+  const createFromEmail = (messageId: string, parsed: NonNullable<NonNullable<TestFetchResult & { ok: true }>["emails"][number]["parsed"]>, emailDate: string) => {
+    setCreatingId(messageId);
+    startTransition(async () => {
+      const result = await createOrderFromEmailAction({
+        accountId,
+        fiverrOrderId: parsed.orderId,
+        buyerName: parsed.buyerName,
+        gigTitle: parsed.gigTitle,
+        amount: parsed.amount,
+        deliveryDays: parsed.deliveryDays,
+        emailDate,
+      });
+      setCreatingId(null);
+      if (result.ok) {
+        toast.success(result.message);
+        setCreatedMap((prev) => ({ ...prev, [messageId]: { orderId: result.orderId, orderNumber: result.orderNumber } }));
+      } else {
+        toast.error(result.error);
+      }
     });
   };
 
@@ -250,7 +277,12 @@ export function GmailMonitoringSection({
               ) : (
                 <div className="space-y-2">
                   <p className="text-[12px] text-zinc-500">{testResult.emails.length} email{testResult.emails.length !== 1 ? "s" : ""} found</p>
-                  {testResult.emails.map((email) => (
+                  {testResult.emails.map((email) => {
+                    const created = createdMap[email.messageId];
+                    const existingOrderId = email.parsed?.existingOrderId ?? null;
+                    const inSystem = existingOrderId ?? created?.orderId ?? null;
+                    const inSystemNumber = created?.orderNumber ?? null;
+                    return (
                     <div key={email.messageId} className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-[12px]">
                       <div className="flex items-start gap-2">
                         {email.parsed ? (
@@ -262,15 +294,43 @@ export function GmailMonitoringSection({
                           <p className="font-medium text-zinc-800 truncate">{email.subject}</p>
                           <p className="text-zinc-500">{new Date(email.date).toLocaleString()}</p>
                           {email.parsed ? (
-                            <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 text-zinc-700">
-                              <span><span className="text-zinc-400">Order ID</span> {email.parsed.orderId}</span>
-                              <span><span className="text-zinc-400">Buyer</span> {email.parsed.buyerName || "—"}</span>
-                              <span><span className="text-zinc-400">Gig</span> {email.parsed.gigTitle || "—"}</span>
-                              <span><span className="text-zinc-400">Amount</span> ${email.parsed.amount.toFixed(2)}</span>
-                              {email.parsed.deliveryDays > 0 && (
-                                <span><span className="text-zinc-400">Delivery</span> {email.parsed.deliveryDays}d</span>
-                              )}
-                            </div>
+                            <>
+                              <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5 text-zinc-700">
+                                <span><span className="text-zinc-400">Order ID</span> {email.parsed.orderId}</span>
+                                <span><span className="text-zinc-400">Buyer</span> {email.parsed.buyerName || "—"}</span>
+                                <span><span className="text-zinc-400">Gig</span> {email.parsed.gigTitle || "—"}</span>
+                                <span><span className="text-zinc-400">Amount</span> ${email.parsed.amount.toFixed(2)}</span>
+                                {email.parsed.deliveryDays > 0 && (
+                                  <span><span className="text-zinc-400">Delivery</span> {email.parsed.deliveryDays}d</span>
+                                )}
+                              </div>
+                              <div className="mt-2 flex items-center gap-2">
+                                {inSystem ? (
+                                  <a
+                                    href={`/orders/${inSystem}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100"
+                                  >
+                                    <ExternalLink className="size-3" />
+                                    {inSystemNumber ? `Order #${inSystemNumber} created` : "Already in system"}
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => createFromEmail(email.messageId, email.parsed!, email.date)}
+                                    disabled={creatingId === email.messageId || pending}
+                                    className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200 hover:bg-indigo-100 disabled:opacity-50"
+                                  >
+                                    {creatingId === email.messageId ? (
+                                      <><Loader2 className="size-3 animate-spin" />Creating…</>
+                                    ) : (
+                                      <><PlusCircle className="size-3" />Create order</>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            </>
                           ) : (
                             <p className="text-zinc-400 italic">Not an order email — will be skipped</p>
                           )}
@@ -283,7 +343,8 @@ export function GmailMonitoringSection({
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -397,10 +397,60 @@ export type TestFetchResult =
           buyerName: string;
           amount: number;
           deliveryDays: number;
+          /** Non-null when this Fiverr order ID already has an order in the system. */
+          existingOrderId: string | null;
         } | null;
       }>;
     }
   | { ok: false; error: string };
+
+export type CreateOrderFromEmailActionResult =
+  | { ok: true; message: string; orderId: string; orderNumber: number }
+  | { ok: false; error: string };
+
+const createFromEmailSchema = z.object({
+  accountId: uuid,
+  fiverrOrderId: z.string().min(1).max(50),
+  buyerName: z.string().max(160).optional(),
+  gigTitle: z.string().max(500).optional(),
+  amount: z.coerce.number().min(0),
+  deliveryDays: z.coerce.number().int().min(0).optional(),
+  emailDate: z.string(),
+});
+
+export async function createOrderFromEmailAction(input: unknown): Promise<CreateOrderFromEmailActionResult> {
+  const parsed = createFromEmailSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." };
+
+  const auth = await authorizeAction("orders.create");
+  if (!auth.ok) return { ok: false, error: auth.message };
+
+  const { createOrderFromEmailManual } = await import("@/lib/fiverr-email/processor");
+  const result = await createOrderFromEmailManual(
+    auth.actor,
+    {
+      orderId: parsed.data.fiverrOrderId,
+      buyerName: parsed.data.buyerName ?? "",
+      gigTitle: parsed.data.gigTitle ?? "",
+      amount: parsed.data.amount,
+      currency: "USD",
+      deliveryDays: parsed.data.deliveryDays ?? 0,
+      orderDate: new Date(parsed.data.emailDate),
+    },
+    parsed.data.accountId,
+  );
+
+  if (result.status === "duplicate") return { ok: false, error: "This order was already imported." };
+  if (result.status === "no_account") return { ok: false, error: "That Fiverr account no longer exists." };
+
+  revalidatePath("/orders");
+  return {
+    ok: true,
+    message: `Order #${result.orderNumber} created.`,
+    orderId: result.orderId,
+    orderNumber: result.orderNumber,
+  };
+}
 
 export async function testFetchEmailsAction(input: unknown): Promise<TestFetchResult> {
   const parsed = z
@@ -442,19 +492,41 @@ export async function testFetchEmailsAction(input: unknown): Promise<TestFetchRe
     return { ok: false, error: `IMAP connection failed: ${msg}` };
   }
 
+  const parsedEmails = emails.map((e) => ({
+    ...e,
+    parsed: parseFiverrOrderEmail(e.subject, e.html, e.text, e.date),
+  }));
+
+  // Bulk-check which parsed order IDs already have orders in the system.
+  const knownIds = parsedEmails
+    .map((e) => e.parsed?.orderId)
+    .filter((id): id is string => id !== undefined);
+
+  const existingOrders = knownIds.length > 0
+    ? await db.order.findMany({
+        where: { externalReference: { in: knownIds } },
+        select: { id: true, externalReference: true },
+      })
+    : [];
+  const existingMap = new Map(existingOrders.map((o) => [o.externalReference!, o.id]));
+
   return {
     ok: true,
-    emails: emails.map((e) => {
-      const p = parseFiverrOrderEmail(e.subject, e.html, e.text, e.date);
-      return {
-        messageId: e.messageId,
-        subject: e.subject,
-        date: e.date.toISOString(),
-        textSnippet: e.text.slice(0, 300).replace(/\s+/g, " ").trim(),
-        parsed: p
-          ? { orderId: p.orderId, gigTitle: p.gigTitle, buyerName: p.buyerName, amount: p.amount, deliveryDays: p.deliveryDays }
-          : null,
-      };
-    }),
+    emails: parsedEmails.map((e) => ({
+      messageId: e.messageId,
+      subject: e.subject,
+      date: e.date.toISOString(),
+      textSnippet: e.text.slice(0, 300).replace(/\s+/g, " ").trim(),
+      parsed: e.parsed
+        ? {
+            orderId: e.parsed.orderId,
+            gigTitle: e.parsed.gigTitle,
+            buyerName: e.parsed.buyerName,
+            amount: e.parsed.amount,
+            deliveryDays: e.parsed.deliveryDays,
+            existingOrderId: existingMap.get(e.parsed.orderId) ?? null,
+          }
+        : null,
+    })),
   };
 }
