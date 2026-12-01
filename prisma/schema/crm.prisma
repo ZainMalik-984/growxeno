@@ -38,8 +38,8 @@ enum PartyType {
 model Customer {
   id   String    @id @default(uuid()) @db.Uuid
   name String    @db.VarChar(160)
-  /// The customer's username (e.g. on Fiverr); the name unless set (owner request, 2026-11-15).
-  username String @db.VarChar(160)
+  /// The customer's username (e.g. on Fiverr); unique, the name unless set (owner request, 2026-11-15).
+  username String @unique @db.VarChar(160)
   /// The customer's Fiverr account username, stored when an order is created from a Fiverr email.
   fiverrUsername String? @map("fiverr_username") @db.VarChar(160)
   type PartyType @default(INDIVIDUAL)

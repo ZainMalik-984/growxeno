@@ -12,17 +12,39 @@ export type ProcessResult =
 
 type CreatorInfo = { id: string; email: string; label: string };
 
-/** Find or create a Customer keyed on the Fiverr username extracted from the email. */
-async function upsertCustomerByFiverrUsername(
+/**
+ * Find or create a Customer keyed on the buyer's Fiverr username.
+ *
+ * Lookup order:
+ *   1. username (unique) — catches customers created before fiverrUsername existed
+ *   2. fiverrUsername — catches older imports that pre-date the unique username constraint
+ * On match, back-fills fiverrUsername if it was null.
+ * On create, sets both username and fiverrUsername to the Fiverr handle.
+ */
+async function upsertCustomerByUsername(
   tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
   fiverrUsername: string,
 ): Promise<string> {
-  const existing = await tx.customer.findFirst({
+  // 1. By unique username (fastest path)
+  const byUsername = await tx.customer.findUnique({
+    where: { username: fiverrUsername },
+    select: { id: true, fiverrUsername: true },
+  });
+  if (byUsername) {
+    if (!byUsername.fiverrUsername) {
+      await tx.customer.update({ where: { username: fiverrUsername }, data: { fiverrUsername } });
+    }
+    return byUsername.id;
+  }
+
+  // 2. By fiverrUsername (pre-existing imports)
+  const byFiverrUsername = await tx.customer.findFirst({
     where: { fiverrUsername },
     select: { id: true },
   });
-  if (existing) return existing.id;
+  if (byFiverrUsername) return byFiverrUsername.id;
 
+  // 3. Create new
   const created = await tx.customer.create({
     data: { name: fiverrUsername, username: fiverrUsername, fiverrUsername },
     select: { id: true },
@@ -47,7 +69,7 @@ async function executeOrderCreation(
 
   return prisma.$transaction(async (tx) => {
     const customerId = parsed.buyerName
-      ? await upsertCustomerByFiverrUsername(tx, parsed.buyerName)
+      ? await upsertCustomerByUsername(tx, parsed.buyerName)
       : null;
 
     const order = await tx.order.create({
@@ -56,6 +78,7 @@ async function executeOrderCreation(
         fiverrAccountId,
         externalReference: parsed.orderId,
         orderDate: parsed.orderDate,
+        deadline: parsed.deadline ?? undefined,
         status: "PENDING",
         totalAmount: parsed.amount,
         currency: parsed.currency,
