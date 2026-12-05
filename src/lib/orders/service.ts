@@ -247,7 +247,10 @@ export async function updateOrder(
     });
 
     // Items that follow the order get their worker deadline moved with it.
-    if ((existing.deadline?.getTime() ?? null) !== (data.deadline?.getTime() ?? null)) {
+    // Compare at minute precision — the form truncates to minutes, so sub-minute
+    // differences would otherwise trigger a spurious sync on every save.
+    const toMinute = (d: Date | null | undefined) => (d ? Math.floor(d.getTime() / 60000) : null);
+    if (toMinute(existing.deadline) !== toMinute(data.deadline)) {
       await syncWorkerDeadlines(tx, [orderId]);
     }
 

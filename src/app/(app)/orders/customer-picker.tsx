@@ -52,6 +52,8 @@ export function CustomerPicker({
   const [createEmail, setCreateEmail] = useState("");
   const [createError, setCreateError] = useState<string | undefined>();
   const containerRef = useRef<HTMLDivElement>(null);
+  // Tracks the value the parent form has committed to — only updated by select() or clear().
+  const committedRef = useRef<SelectedCustomer | null>(initial ?? null);
 
   const runSearch = () => {
     const term = query.trim();
@@ -95,10 +97,22 @@ export function CustomerPicker({
     };
   }, [open]);
 
+  // Restore committed selection when the picker closes without a new pick.
+  useEffect(() => {
+    if (open) return;
+    if (selected === null && committedRef.current !== null) {
+      setSelected(committedRef.current);
+      setQuery(committedRef.current.name);
+      setResults(null);
+      setStatus("idle");
+    }
+  }, [open, selected]);
+
   const select = (customer: SelectedCustomer) => {
     setSelected(customer);
     setQuery(customer.name);
     setOpen(false);
+    committedRef.current = customer;
     onChange(customer);
   };
 
@@ -107,6 +121,7 @@ export function CustomerPicker({
     setQuery("");
     setResults(null);
     setStatus("idle");
+    committedRef.current = null;
     onChange(null);
   };
 
@@ -147,7 +162,8 @@ export function CustomerPicker({
             setQuery(event.target.value);
             if (selected) {
               setSelected(null);
-              onChange(null);
+              // Don't call onChange(null) here — user is searching for a replacement.
+              // The committed selection is preserved; it's restored if they close without picking.
             }
           }}
           placeholder="Start typing a name…"
