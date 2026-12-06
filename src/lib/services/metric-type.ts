@@ -18,11 +18,12 @@
 
 // FOLLOWERS, LIKES, COMMENTS added 2026-11-10 (owner request) for TikTok, X,
 // Instagram and Facebook alongside YouTube.
-export const SERVICE_METRIC_TYPES = ["SUBSCRIBERS", "FOLLOWERS", "VIEWS", "WATCH_HOURS", "LIKES", "COMMENTS"] as const;
+export const SERVICE_METRIC_TYPES = ["SUBSCRIBERS", "FOLLOWERS", "VIEWS", "CHANNEL_VIEWS", "WATCH_HOURS", "LIKES", "COMMENTS"] as const;
 export type ServiceMetricType = (typeof SERVICE_METRIC_TYPES)[number];
 
 export const SERVICE_METRIC_TYPE_LABELS: Record<ServiceMetricType, string> = {
   VIEWS: "Views",
+  CHANNEL_VIEWS: "Channel Views",
   SUBSCRIBERS: "Subscribers",
   WATCH_HOURS: "Watch Hours",
   FOLLOWERS: "Followers",
@@ -33,6 +34,7 @@ export const SERVICE_METRIC_TYPE_LABELS: Record<ServiceMetricType, string> = {
 /** Label for the Order Item's "how many are wanted" field, e.g. "Subscribers required". */
 export const METRIC_TARGET_LABELS: Record<ServiceMetricType, string> = {
   VIEWS: "Views required",
+  CHANNEL_VIEWS: "Views required",
   SUBSCRIBERS: "Subscribers required",
   WATCH_HOURS: "Watch hours required",
   FOLLOWERS: "Followers required",
@@ -43,6 +45,7 @@ export const METRIC_TARGET_LABELS: Record<ServiceMetricType, string> = {
 /** Label for the Order Item's "where it stands right now" field, e.g. "Current subscribers". */
 export const METRIC_CURRENT_LABELS: Record<ServiceMetricType, string> = {
   VIEWS: "Current views",
+  CHANNEL_VIEWS: "Current channel views",
   SUBSCRIBERS: "Current subscribers",
   WATCH_HOURS: "Current watch hours",
   FOLLOWERS: "Current followers",

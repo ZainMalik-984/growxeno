@@ -10,7 +10,7 @@ import { SERVICE_METRIC_TYPE_LABELS, type ServiceMetricType } from "@/lib/servic
  * checked. Pure, so the button and the server use the same rule.
  */
 
-const READ_FROM_YOUTUBE: readonly ServiceMetricType[] = ["SUBSCRIBERS", "FOLLOWERS", "VIEWS", "LIKES", "COMMENTS"];
+const READ_FROM_YOUTUBE: readonly ServiceMetricType[] = ["SUBSCRIBERS", "FOLLOWERS", "VIEWS", "CHANNEL_VIEWS", "LIKES", "COMMENTS"];
 
 export function isCheckedOnYoutube(metricType: ServiceMetricType | null | undefined, categoryName: string | null | undefined): boolean {
   return Boolean(metricType && READ_FROM_YOUTUBE.includes(metricType) && platformOf(categoryName) === "youtube");

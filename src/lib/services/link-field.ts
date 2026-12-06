@@ -50,6 +50,8 @@ function kindFor(metric: ServiceMetricType, platform: Platform): Kind {
       return platform === "youtube" || platform === "other" ? "channel" : platform === "facebook" ? "page" : "profile";
     case "FOLLOWERS":
       return platform === "facebook" ? "page" : platform === "youtube" ? "channel" : "profile";
+    case "CHANNEL_VIEWS":
+      return platform === "youtube" || platform === "other" ? "channel" : platform === "facebook" ? "page" : "profile";
     case "VIEWS":
       // A video on YouTube/TikTok/Facebook; a reel or post elsewhere.
       return platform === "instagram" || platform === "x" ? "post" : "video";

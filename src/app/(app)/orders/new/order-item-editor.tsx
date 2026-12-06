@@ -421,9 +421,9 @@ function WorkerField({
             }
           >
             <option value="">Not assigned yet</option>
-            {workers.map((w) => {
-              const rate = w.rates.find((r) => r.serviceId === item.serviceId);
-              const rateText = rate ? `${rate.rate} ${rate.currency}/${metricType ? "unit" : "item"}` : "no rate";
+            {workers.filter((w) => w.rates.some((r) => r.serviceId === item.serviceId)).map((w) => {
+              const rate = w.rates.find((r) => r.serviceId === item.serviceId)!;
+              const rateText = `${rate.rate} ${rate.currency}/${metricType ? "unit" : "item"}`;
               const load = w.workload.active === 0 ? "free" : `${w.workload.active} active`;
               return (
                 <option key={w.id} value={w.id}>

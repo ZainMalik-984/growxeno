@@ -75,7 +75,7 @@ function video(videoId: string): ParsedYoutubeLink {
 
 /** Whether a service measures a channel (subscribers, watch hours) or a single video. */
 export function youtubeKindFor(metric: ServiceMetricType | null | undefined): "channel" | "video" | null {
-  if (metric === "SUBSCRIBERS" || metric === "WATCH_HOURS" || metric === "FOLLOWERS") return "channel";
+  if (metric === "SUBSCRIBERS" || metric === "WATCH_HOURS" || metric === "FOLLOWERS" || metric === "CHANNEL_VIEWS") return "channel";
   if (metric === "VIEWS" || metric === "LIKES" || metric === "COMMENTS") return "video";
   return null;
 }
@@ -116,6 +116,7 @@ export function metricValueFrom(stats: YoutubeStats, metric: ServiceMetricType |
     case "FOLLOWERS":
       return stats.subscribers;
     case "VIEWS":
+    case "CHANNEL_VIEWS":
       return stats.views;
     case "LIKES":
       return stats.likes;

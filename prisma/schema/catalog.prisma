@@ -37,6 +37,7 @@
 /// 3 things, views, subscribers, watch hours"). See `Service.metricType`.
 enum ServiceMetricType {
   VIEWS
+  CHANNEL_VIEWS
   SUBSCRIBERS
   WATCH_HOURS
   /// Added 2026-11-05 (owner request): followers on TikTok, X, Instagram, Facebook.

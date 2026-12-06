@@ -30,6 +30,7 @@ export function metricStatKey(metric: ServiceMetricType | null | undefined): Sta
     case "FOLLOWERS":
       return "subscribers";
     case "VIEWS":
+    case "CHANNEL_VIEWS":
       return "views";
     case "LIKES":
       return "likes";
@@ -42,7 +43,7 @@ export function metricStatKey(metric: ServiceMetricType | null | undefined): Sta
 
 /** Sensible switches for a new service of this kind. */
 export function defaultTrackedStats(metric: ServiceMetricType | null | undefined): StatKey[] {
-  if (metric === "VIEWS" || metric === "LIKES" || metric === "COMMENTS") return ["views", "likes", "comments"];
+  if (metric === "VIEWS" || metric === "CHANNEL_VIEWS" || metric === "LIKES" || metric === "COMMENTS") return ["views", "likes", "comments"];
   const own = metricStatKey(metric);
   return own ? [own] : [];
 }

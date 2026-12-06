@@ -1128,7 +1128,7 @@ function AssignWorkerModal({
           {workerId === "" ? <CheckCircle2 aria-hidden="true" className="size-4 text-indigo-600" /> : null}
         </button>
 
-        {workers.map((worker) => {
+        {workers.filter((w) => w.rates.some((r) => r.serviceId === item.service.id)).map((worker) => {
           const rate = worker.rates.find((r) => r.serviceId === item.service.id);
           const selected = workerId === worker.id;
           return (
@@ -1147,7 +1147,7 @@ function AssignWorkerModal({
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium text-zinc-900">{worker.name}</span>
                 <span className="block text-xs text-zinc-500">
-                  {rate ? `${rate.rate} ${rate.currency} per ${item.service.metricType ? "unit" : "item"}` : "No rate set"}
+                  {rate!.rate} {rate!.currency} per {item.service.metricType ? "unit" : "item"}
                 </span>
                 <span className="block text-xs text-zinc-500">
                   <WorkloadHint workload={worker.workload} metricType={item.service.metricType} />
@@ -1280,7 +1280,9 @@ function ReassignRemainderDialog({ item, workers, onClose }: { item: OrderItemRo
   const [pending, startTransition] = useTransition();
   const { now, done, required, left } = splitOf(item);
   const unit = item.service.metricType ? SERVICE_METRIC_TYPE_LABELS[item.service.metricType].toLowerCase() : null;
-  const candidates = workers.filter((worker) => worker.id !== item.outsourcedWorker?.id);
+  const candidates = workers.filter(
+    (worker) => worker.id !== item.outsourcedWorker?.id && worker.rates.some((r) => r.serviceId === item.service.id),
+  );
   const [workerId, setWorkerId] = useState("");
   const [cost, setCost] = useState("");
   const [costCurrency, setCostCurrency] = useState(item.workerCostCurrency);
