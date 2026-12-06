@@ -62,7 +62,7 @@ export function VvroForm(props: Props) {
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Label" htmlFor="vvro-label" required>
+        <Field label="Label" htmlFor="vvro-label">
           <Input
             id="vvro-label"
             value={label}
@@ -71,7 +71,7 @@ export function VvroForm(props: Props) {
             required
           />
         </Field>
-        <Field label="Fiverr Email" htmlFor="vvro-fiverr-email" required>
+        <Field label="Fiverr Email" htmlFor="vvro-fiverr-email">
           <Input
             id="vvro-fiverr-email"
             type="email"

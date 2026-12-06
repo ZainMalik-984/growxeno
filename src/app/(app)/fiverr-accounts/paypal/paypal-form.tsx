@@ -70,7 +70,7 @@ export function PaypalForm(props: Props) {
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <Field label="PayPal Email" htmlFor="pp-email" required>
+      <Field label="PayPal Email" htmlFor="pp-email">
         <Input id="pp-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
       </Field>
 
