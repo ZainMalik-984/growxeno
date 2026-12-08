@@ -4,7 +4,7 @@ import { WorkerTasksTable, type WorkerTaskRow } from "./worker-tasks-table";
 import { safeExternalHref } from "@/lib/orders/url-normalize";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
 import Link from "next/link";
-import { Columns3, Inbox, type LucideIcon, List, Plus, Rows3 } from "lucide-react";
+import { Inbox, type LucideIcon, List, Plus, Rows3 } from "lucide-react";
 import type { ReactNode } from "react";
 import { z } from "zod";
 
@@ -17,10 +17,8 @@ import { listFiverrAccountOptions } from "@/lib/fiverr-accounts/queries";
 import { unreadUpdatesByItem } from "@/lib/notifications/item-updates-unread.server";
 import { requireScope } from "@/lib/auth/authorize";
 import { listAssignableOutsourcedWorkers } from "@/lib/outsourced-workers/queries";
-import { boardItemWhere, isAssignedToIdentity } from "@/lib/orders/assignment";
 import {
   listAssignableWorkers,
-  listBoardItems,
   listFlatOrderItems,
   listOrders,
   countOrdersByStatus,
@@ -45,7 +43,6 @@ import { WORKER_TASK_VIEW_LABELS, WORKER_TASK_VIEWS, type WorkerTaskView } from 
 import { Search } from "lucide-react";
 import type { OrderStatus } from "@/generated/prisma/client";
 import { OrderFilterBar } from "./order-filter-bar";
-import { OrdersBoard, type BoardCard } from "./orders-board";
 import { OrdersTable, type OrdersTableRow } from "./orders-table";
 import { channelLinks, shortLink, toOrdersTableRows } from "./order-table-rows";
 import { LoadMoreOnScroll } from "./load-more";
@@ -82,7 +79,6 @@ const searchParamsSchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
   size: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(ORDERS_PAGE_SIZE),
   due: z.enum(["overdue"]).optional(),
-  view: z.enum(["list", "board"]).catch("list"),
   // An External Worker's task tabs (2026-11-11): "To do" (pending, processing, refill) by default.
   task: z.enum(WORKER_TASK_VIEWS).catch("active"),
   // Orders / Order Items view toggle.
@@ -108,8 +104,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const identity = { userId: actor.user.id, outsourcedWorkerId: actor.outsourcedWorkerId };
   const canViewAll = scope === "ALL";
   const orderScope: OrderScope = canViewAll ? { mode: "ALL" } : { mode: "ASSIGNED", ...identity };
-  const isBoardView = params.view === "board";
-  const isItemsMode = params.mode === "items" && !isBoardView;
+  const isItemsMode = params.mode === "items";
   const seesSource = visibility.orderDetails && visibility.parties;
   const listFilters: OrderListFilters = {
     page: params.page,
@@ -148,18 +143,17 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   // One round of queries in parallel (2026-11-16, page speed): the worker's tasks and the unread
   // badges no longer wait for the rest.
-  const [result, customers, workers, outsourcedWorkers, services, categories, boardItems, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult] = await Promise.all([
-    isBoardView || showTasks || isItemsMode ? Promise.resolve(null) : listOrders(listFilters, orderScope),
-    isBoardView || !visibility.pickers.customers ? Promise.resolve([]) : listAssignableCustomers(),
-    isBoardView || !visibility.pickers.workers ? Promise.resolve([]) : listAssignableWorkers(),
-    isBoardView || !visibility.pickers.workers ? Promise.resolve([]) : listAssignableOutsourcedWorkers(),
-    isBoardView || !visibility.pickers.catalog ? Promise.resolve([]) : listAssignableServices(),
-    isBoardView || !visibility.pickers.catalog ? Promise.resolve([]) : listAssignableCategories({ includeInactive: true }),
-    isBoardView ? listBoardItems(boardItemWhere(identity, canViewAll)) : Promise.resolve([]),
-    isBoardView || !visibility.orderDetails ? Promise.resolve(null) : countOrdersByStatus(listFilters, orderScope),
-    isBoardView || !seesSource ? Promise.resolve([]) : listFiverrAccountOptions(),
-    showTasks && !isBoardView ? listWorkerTasks(identity, { view: params.task, search: params.q, focusId: params.open }) : Promise.resolve(null),
-    isBoardView ? Promise.resolve({} as Record<string, number>) : unreadUpdatesByItem(actor.user.id),
+  const [result, customers, workers, outsourcedWorkers, services, categories, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult] = await Promise.all([
+    showTasks || isItemsMode ? Promise.resolve(null) : listOrders(listFilters, orderScope),
+    !visibility.pickers.customers ? Promise.resolve([]) : listAssignableCustomers(),
+    !visibility.pickers.workers ? Promise.resolve([]) : listAssignableWorkers(),
+    !visibility.pickers.workers ? Promise.resolve([]) : listAssignableOutsourcedWorkers(),
+    !visibility.pickers.catalog ? Promise.resolve([]) : listAssignableServices(),
+    !visibility.pickers.catalog ? Promise.resolve([]) : listAssignableCategories({ includeInactive: true }),
+    !visibility.orderDetails ? Promise.resolve(null) : countOrdersByStatus(listFilters, orderScope),
+    !seesSource ? Promise.resolve([]) : listFiverrAccountOptions(),
+    showTasks ? listWorkerTasks(identity, { view: params.task, search: params.q, focusId: params.open }) : Promise.resolve(null),
+    unreadUpdatesByItem(actor.user.id),
     isItemsMode && !showTasks
       ? listFlatOrderItems(
           { outsourcedWorkerId: params.outsourcedWorker, itemStatus: params.itemStatus ?? undefined, page: params.page, pageSize: params.size },
@@ -210,31 +204,6 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
         })()
       : null;
 
-  const canChangeStatus = actor.permissions.has("orders.change_status");
-  const boardCards: BoardCard[] = boardItems.map((item) => {
-    const asAssignedWorkerOnly =
-      !canViewAll &&
-      isAssignedToIdentity({ workerId: item.worker?.id ?? null, outsourcedWorkerId: item.outsourcedWorker?.id ?? null }, identity);
-    const progress = aggregateProgress([{ targetCount: item.targetCount, currentCount: item.currentCount, startingCount: item.startingCount }]);
-    return {
-      id: item.id,
-      orderId: item.orderId,
-      orderNumber: item.orderNumber,
-      serviceName: item.serviceName,
-      assigneeLabel: item.outsourcedWorker?.name ?? item.worker?.fullName ?? "Unassigned",
-      status: item.status,
-      metricLabel: item.metricType ? SERVICE_METRIC_TYPE_LABELS[item.metricType].toLowerCase() : null,
-      currentCount: item.currentCount,
-      targetCount: item.targetCount,
-      progressPercent: progress?.percent ?? null,
-      // Own pay is visible to the worker too (2026-11-03).
-      costLabel: (visibility.costs || asAssignedWorkerOnly) && item.workerCost ? `${item.workerCost} ${item.workerCostCurrency}` : null,
-      canDrag: canChangeStatus && (canViewAll || asAssignedWorkerOnly),
-      asAssignedWorkerOnly,
-      requiresGuidedCancel: item.outsourcedWorker != null,
-    };
-  });
-
   const canCreate = actor.permissions.has("orders.create");
 
   return (
@@ -272,33 +241,6 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               })}
             </nav>
           )}
-          {!showTasks && !isBoardView && (
-            <nav aria-label="Orders view" className="hidden h-9 gap-1 rounded-[9px] bg-zinc-200/60 p-1 ring-1 ring-inset ring-zinc-200/70 md:inline-flex">
-              {([
-                ["list", "List", Rows3],
-                ["board", "Board", Columns3],
-              ] as const).map(([view, label, Icon]) => {
-                const active = isBoardView === (view === "board");
-                return (
-                  <Link
-                    key={view}
-                    href={viewHref(params, view)}
-                    aria-current={active ? "true" : undefined}
-                    title={view === "board" ? "Drag an item to change its status" : undefined}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-[6px] px-3 text-[13px] font-medium transition",
-                      active
-                        ? "bg-white text-zinc-900 shadow-[0_1px_2px_rgba(16,24,40,0.08),0_0_0_1px_rgba(16,24,40,0.04)]"
-                        : "text-zinc-500 hover:text-zinc-800",
-                    )}
-                  >
-                    <Icon aria-hidden="true" className="size-3.5" />
-                    {label}
-                  </Link>
-                );
-              })}
-            </nav>
-          )}
           {/* Export items — always visible to admins/employees */}
           {visibility.orderDetails && !showTasks && (
             <ExportItemsModal outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, name: w.name }))} />
@@ -317,15 +259,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
       {/* Room under the list on phones so the + button never covers the last card. */}
       <div className={cn(canCreate && "max-md:pb-20")}>
-        {isBoardView ? (
-          boardCards.length === 0 ? (
-            <Card className={SURFACE}>
-              <ListEmpty icon={Columns3} title="No items to show" text="Items you may see will appear here, grouped by status." />
-            </Card>
-          ) : (
-            <OrdersBoard cards={boardCards} />
-          )
-        ) : workerTasks ? (
+        {workerTasks ? (
           <div className="space-y-4">
             <WorkerTaskTabs active={params.task} search={params.q} counts={workerTasks.counts} />
             <form method="get" action="/orders" role="search" className="relative max-w-sm">
@@ -594,18 +528,6 @@ function sizeHref(params: Record<string, unknown>, size: number): string {
     url.set(key, String(value));
   }
   if (size !== ORDERS_PAGE_SIZE) url.set("size", String(size));
-  const search = url.toString();
-  return search ? `/orders?${search}` : "/orders";
-}
-
-function viewHref(params: Record<string, unknown>, view: "list" | "board"): string {
-  const url = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (key === "view" || key === "page" || value === undefined) continue;
-    if (key === "size" && value === ORDERS_PAGE_SIZE) continue;
-    url.set(key, String(value));
-  }
-  if (view !== "list") url.set("view", view);
   const search = url.toString();
   return search ? `/orders?${search}` : "/orders";
 }
