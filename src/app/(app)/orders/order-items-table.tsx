@@ -135,7 +135,7 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
                                   ) : (
                                     <span className="size-5 shrink-0 rounded-full bg-zinc-100" />
                                   )}
-                                  <span className="text-zinc-700">{row.serviceName}</span>
+                                  <span className="text-zinc-700">{row.serviceTitle}</span>
                                 </div>
                               </td>
                             );

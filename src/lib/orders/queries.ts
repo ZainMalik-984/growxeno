@@ -737,6 +737,7 @@ export type FlatOrderItemRow = {
   id: string;
   orderNumber: number;
   serviceName: string;
+  serviceTitle: string;
   categoryImageUrl: string | null;
   channelLink: string | null;
   status: OrderItemStatus;
@@ -799,6 +800,7 @@ export async function listFlatOrderItems(
     id: item.id,
     orderNumber: item.order.orderNumber,
     serviceName: serviceLabel(item.service.name, item.service.category.name),
+    serviceTitle: item.service.name,
     categoryImageUrl: categoryImageUrl(item.service.category.imagePath),
     channelLink: item.channelLink,
     status: item.status,
