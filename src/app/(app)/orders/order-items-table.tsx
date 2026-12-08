@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { Columns3, Check } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-dot";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
@@ -37,9 +37,26 @@ const ALL_COLS: { key: ColKey; label: string }[] = [
 ];
 
 const DEFAULT_COLS: ColKey[] = ["service", "channel", "status", "assignee", "current", "need", "stop", "deadline"];
+const LS_KEY = "orders-items-columns";
+
+function loadCols(): Set<ColKey> {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const valid = parsed.filter((v): v is ColKey => ALL_COLS.some((c) => c.key === v));
+        if (valid.length > 0) return new Set(valid);
+      }
+    }
+  } catch {}
+  return new Set(DEFAULT_COLS);
+}
 
 export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
   const [visible, setVisible] = useState<Set<ColKey>>(new Set(DEFAULT_COLS));
+  // Hydrate from localStorage after mount (avoids SSR mismatch).
+  useEffect(() => { setVisible(loadCols()); }, []);
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
 
@@ -47,6 +64,7 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
     setVisible((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key); else next.add(key);
+      try { localStorage.setItem(LS_KEY, JSON.stringify([...next])); } catch {}
       return next;
     });
 
