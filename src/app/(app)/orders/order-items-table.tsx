@@ -21,7 +21,7 @@ function num(n: number | null): string {
   return n.toLocaleString();
 }
 
-type ColKey = "service" | "channel" | "status" | "assignee" | "start" | "current" | "need" | "stop" | "assigned" | "deadline";
+type ColKey = "service" | "channel" | "status" | "assignee" | "start" | "current" | "completed" | "need" | "stop" | "assigned" | "deadline";
 
 const ALL_COLS: { key: ColKey; label: string }[] = [
   { key: "service",  label: "Service"  },
@@ -29,8 +29,9 @@ const ALL_COLS: { key: ColKey; label: string }[] = [
   { key: "status",   label: "Status"   },
   { key: "assignee", label: "Assignee" },
   { key: "start",    label: "Start"    },
-  { key: "current",  label: "Current"  },
-  { key: "need",     label: "Need"     },
+  { key: "current",   label: "Current"   },
+  { key: "completed", label: "Completed" },
+  { key: "need",      label: "Need"      },
   { key: "stop",     label: "Stop"     },
   { key: "assigned", label: "Assigned" },
   { key: "deadline", label: "Deadline" },
@@ -188,6 +189,13 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
                                 </div>
                               </td>
                             );
+                          case "completed": {
+                            const completed =
+                              row.currentCount != null && row.startingCount != null
+                                ? Math.max(0, row.currentCount - row.startingCount)
+                                : null;
+                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(completed)}</td>;
+                          }
                           case "need":
                             return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(need)}</td>;
                           case "stop":
