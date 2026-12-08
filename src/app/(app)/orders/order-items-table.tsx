@@ -1,3 +1,7 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Columns3, Check } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-dot";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
@@ -5,6 +9,7 @@ import { ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { safeExternalHref } from "@/lib/orders/url-normalize";
 import { cn } from "@/lib/utils";
 import type { FlatOrderItemRow } from "@/lib/orders/queries";
+import { ProgressBar } from "@/components/ui/progress-bar";
 
 function fmt(date: Date | null): string {
   if (!date) return "—";
@@ -16,78 +21,162 @@ function num(n: number | null): string {
   return n.toLocaleString();
 }
 
+type ColKey = "service" | "channel" | "status" | "assignee" | "start" | "current" | "need" | "stop" | "assigned" | "deadline";
+
+const ALL_COLS: { key: ColKey; label: string }[] = [
+  { key: "service",  label: "Service"  },
+  { key: "channel",  label: "Channel"  },
+  { key: "status",   label: "Status"   },
+  { key: "assignee", label: "Assignee" },
+  { key: "start",    label: "Start"    },
+  { key: "current",  label: "Current"  },
+  { key: "need",     label: "Need"     },
+  { key: "stop",     label: "Stop"     },
+  { key: "assigned", label: "Assigned" },
+  { key: "deadline", label: "Deadline" },
+];
+
+const DEFAULT_COLS: ColKey[] = ["service", "channel", "status", "assignee", "current", "need", "stop", "deadline"];
+
 export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
-  if (rows.length === 0) {
-    return (
-      <Card className="border-zinc-200/80 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)]">
-        <div className="flex flex-col items-center px-6 py-14 text-center">
-          <p className="text-sm font-medium text-zinc-900">No items found</p>
-          <p className="mt-1 text-[13px] text-zinc-500">Try changing the filters.</p>
-        </div>
-      </Card>
-    );
-  }
+  const [visible, setVisible] = useState<Set<ColKey>>(new Set(DEFAULT_COLS));
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  const toggle = (key: ColKey) =>
+    setVisible((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+
+  const cols = ALL_COLS.filter((c) => visible.has(c.key));
 
   return (
-    <Card className={cn("border-zinc-200/80 overflow-hidden p-0 sm:p-0 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)]", PHONE_FLUSH)}>
-      <div className="overflow-x-auto">
-        <table className="w-full text-[13px]">
-          <thead>
-            <tr className="border-b border-zinc-100">
-              {["#", "Service", "Channel", "Status", "Assignee", "Start", "Need", "Stop", "Assigned", "Deadline"].map((h) => (
-                <th
-                  key={h}
-                  className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500 first:pl-5 last:pr-5"
-                >
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {rows.map((row) => {
-              const href = row.channelLink ? safeExternalHref(row.channelLink) : null;
-              const need =
-                row.targetCount != null && row.startingCount != null
-                  ? row.targetCount - row.startingCount
-                  : null;
-              return (
-                <tr key={row.id} className="hover:bg-zinc-50/60">
-                  <td className="whitespace-nowrap pl-5 pr-4 py-3 font-medium text-zinc-900">#{row.orderNumber}</td>
-                  <td className="px-4 py-3 text-zinc-700 max-w-[160px] truncate">{row.serviceName}</td>
-                  <td className="px-4 py-3">
-                    {href ? (
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-indigo-600 hover:underline truncate block max-w-[180px]"
-                      >
-                        {row.channelLink}
-                      </a>
-                    ) : (
-                      <span className="text-zinc-400">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge
-                      tone={ITEM_STATUS_TONE[row.status]}
-                      label={ORDER_ITEM_STATUS_LABELS[row.status]}
-                      className="px-2 py-0.5"
-                    />
-                  </td>
-                  <td className="px-4 py-3 text-zinc-700">{row.outsourcedWorker?.name ?? <span className="text-zinc-400">—</span>}</td>
-                  <td className="px-4 py-3 tabular-nums text-zinc-700">{num(row.startingCount)}</td>
-                  <td className="px-4 py-3 tabular-nums text-zinc-700">{num(need)}</td>
-                  <td className="px-4 py-3 tabular-nums text-zinc-700">{num(row.targetCount)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{fmt(row.assignedAt)}</td>
-                  <td className="whitespace-nowrap pr-5 pl-4 py-3 text-zinc-700">{fmt(row.deadline)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <div className="space-y-3">
+      {/* Columns picker */}
+      <div className="flex justify-end">
+        <div className="relative">
+          <button
+            ref={btnRef}
+            onClick={() => setOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-[8px] border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-zinc-700 shadow-[0_1px_1px_rgba(16,24,40,0.03)] transition hover:bg-zinc-50"
+          >
+            <Columns3 aria-hidden="true" className="size-3.5 text-zinc-400" />
+            Columns
+          </button>
+          {open && (
+            <>
+              {/* click-outside overlay */}
+              <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+              <div className="absolute right-0 top-full z-20 mt-1.5 w-44 rounded-[10px] border border-zinc-200 bg-white py-1.5 shadow-[0_8px_24px_-4px_rgba(16,24,40,0.12)]">
+                {ALL_COLS.map(({ key, label }) => {
+                  const on = visible.has(key);
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => toggle(key)}
+                      className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50"
+                    >
+                      <span className={cn("grid size-4 shrink-0 place-items-center rounded-[4px] border transition", on ? "border-indigo-600 bg-indigo-600" : "border-zinc-300")}>
+                        {on && <Check aria-hidden="true" className="size-2.5 text-white" strokeWidth={3} />}
+                      </span>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
       </div>
-    </Card>
+
+      {rows.length === 0 ? (
+        <Card className="border-zinc-200/80 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)]">
+          <div className="flex flex-col items-center px-6 py-14 text-center">
+            <p className="text-sm font-medium text-zinc-900">No items found</p>
+            <p className="mt-1 text-[13px] text-zinc-500">Try changing the filters.</p>
+          </div>
+        </Card>
+      ) : (
+        <Card className={cn("border-zinc-200/80 overflow-hidden p-0 sm:p-0 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)]", PHONE_FLUSH)}>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="border-b border-zinc-100">
+                  <th className="pl-5 pr-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500">#</th>
+                  {cols.map((c) => (
+                    <th key={c.key} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500 last:pr-5">
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100">
+                {rows.map((row) => {
+                  const href = row.channelLink ? safeExternalHref(row.channelLink) : null;
+                  const need = row.targetCount != null && row.startingCount != null ? row.targetCount - row.startingCount : null;
+                  const progress =
+                    row.startingCount != null && row.targetCount != null && row.currentCount != null && row.targetCount > row.startingCount
+                      ? Math.min(100, Math.round(((row.currentCount - row.startingCount) / (row.targetCount - row.startingCount)) * 100))
+                      : null;
+
+                  return (
+                    <tr key={row.id} className="hover:bg-zinc-50/60">
+                      <td className="whitespace-nowrap pl-5 pr-4 py-3 font-medium text-zinc-900">#{row.orderNumber}</td>
+                      {cols.map((c) => {
+                        switch (c.key) {
+                          case "service":
+                            return <td key={c.key} className="px-4 py-3 text-zinc-700 max-w-[160px] truncate">{row.serviceName}</td>;
+                          case "channel":
+                            return (
+                              <td key={c.key} className="px-4 py-3">
+                                {href ? (
+                                  <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline truncate block max-w-[180px]">
+                                    {row.channelLink}
+                                  </a>
+                                ) : (
+                                  <span className="text-zinc-400">—</span>
+                                )}
+                              </td>
+                            );
+                          case "status":
+                            return (
+                              <td key={c.key} className="px-4 py-3">
+                                <StatusBadge tone={ITEM_STATUS_TONE[row.status]} label={ORDER_ITEM_STATUS_LABELS[row.status]} className="px-2 py-0.5" />
+                              </td>
+                            );
+                          case "assignee":
+                            return <td key={c.key} className="px-4 py-3 text-zinc-700">{row.outsourcedWorker?.name ?? <span className="text-zinc-400">—</span>}</td>;
+                          case "start":
+                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(row.startingCount)}</td>;
+                          case "current":
+                            return (
+                              <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">
+                                <div className="flex flex-col gap-1">
+                                  <span>{num(row.currentCount)}</span>
+                                  {progress !== null && <ProgressBar percent={progress} className="w-16" />}
+                                </div>
+                              </td>
+                            );
+                          case "need":
+                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(need)}</td>;
+                          case "stop":
+                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(row.targetCount)}</td>;
+                          case "assigned":
+                            return <td key={c.key} className="whitespace-nowrap px-4 py-3 text-zinc-700">{fmt(row.assignedAt)}</td>;
+                          case "deadline":
+                            return <td key={c.key} className="whitespace-nowrap pr-5 pl-4 py-3 text-zinc-700">{fmt(row.deadline)}</td>;
+                        }
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
   );
 }
