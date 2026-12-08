@@ -737,6 +737,7 @@ export type FlatOrderItemRow = {
   id: string;
   orderNumber: number;
   serviceName: string;
+  categoryImageUrl: string | null;
   channelLink: string | null;
   status: OrderItemStatus;
   outsourcedWorker: { id: string; name: string } | null;
@@ -785,7 +786,7 @@ export async function listFlatOrderItems(
         deadline: true,
         assignedAt: true,
         order: { select: { orderNumber: true } },
-        service: { select: { name: true, category: { select: { name: true } } } },
+        service: { select: { name: true, category: { select: { name: true, imagePath: true } } } },
         outsourcedWorker: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -798,6 +799,7 @@ export async function listFlatOrderItems(
     id: item.id,
     orderNumber: item.order.orderNumber,
     serviceName: serviceLabel(item.service.name, item.service.category.name),
+    categoryImageUrl: categoryImageUrl(item.service.category.imagePath),
     channelLink: item.channelLink,
     status: item.status,
     outsourcedWorker: item.outsourcedWorker,

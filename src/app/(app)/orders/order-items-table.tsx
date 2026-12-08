@@ -127,12 +127,23 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
                       {cols.map((c) => {
                         switch (c.key) {
                           case "service":
-                            return <td key={c.key} className="px-4 py-3 text-zinc-700 max-w-[160px] truncate">{row.serviceName}</td>;
+                            return (
+                              <td key={c.key} className="px-4 py-3">
+                                <div className="flex items-center gap-2">
+                                  {row.categoryImageUrl ? (
+                                    <img src={row.categoryImageUrl} alt="" className="size-5 shrink-0 rounded-full object-cover" />
+                                  ) : (
+                                    <span className="size-5 shrink-0 rounded-full bg-zinc-100" />
+                                  )}
+                                  <span className="text-zinc-700">{row.serviceName}</span>
+                                </div>
+                              </td>
+                            );
                           case "channel":
                             return (
                               <td key={c.key} className="px-4 py-3">
                                 {href ? (
-                                  <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline truncate block max-w-[180px]">
+                                  <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline whitespace-nowrap">
                                     {row.channelLink}
                                   </a>
                                 ) : (
