@@ -647,11 +647,11 @@ export function OrderItemsPanel({
         const required = Math.max(0, (confirmDoneItem.targetCount ?? 0) - start);
         const pct = required > 0 ? Math.min(100, Math.round((Math.max(0, (confirmDoneItem.currentCount ?? start) - start) / required) * 100)) : 0;
         return (
-          <Modal open onClose={() => setConfirmDoneItem(null)} labelledBy="confirm-done-panel-title" className="sm:max-w-sm">
+          <Modal open onClose={() => setConfirmDoneItem(null)} labelledBy="confirm-done-panel-title" className="m-auto w-full max-w-sm rounded-[14px] border border-zinc-200/80 bg-white shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-zinc-950/30 backdrop:backdrop-blur-[2px]">
             <div className="px-5 py-4 border-b border-zinc-100">
-              <h2 id="confirm-done-panel-title" className="text-sm font-semibold text-zinc-900">Mark as done?</h2>
+              <h2 id="confirm-done-panel-title" className="text-sm font-semibold text-zinc-900">Progress is incomplete</h2>
               <p className="mt-1 text-sm text-zinc-500">
-                This item is at <span className="font-medium text-zinc-700">{pct}%</span> — marking it done will close it with incomplete progress.
+                This item is at <span className="font-medium text-zinc-700">{pct}%</span>. Marking it done will record the full target as delivered and close the item.
               </p>
             </div>
             <div className="flex justify-end gap-2 px-5 py-4">

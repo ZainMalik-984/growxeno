@@ -342,17 +342,17 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
         </Card>
       )}
       {confirmDoneRow && (
-        <Modal open onClose={() => setConfirmDoneRow(null)} labelledBy="confirm-done-title" className="sm:max-w-sm">
+        <Modal open onClose={() => setConfirmDoneRow(null)} labelledBy="confirm-done-title" className="m-auto w-full max-w-sm rounded-[14px] border border-zinc-200/80 bg-white shadow-[0_24px_64px_-16px_rgba(16,24,40,0.35)] backdrop:bg-zinc-950/30 backdrop:backdrop-blur-[2px]">
           <div className="px-5 py-4 border-b border-zinc-100">
-            <h2 id="confirm-done-title" className="text-sm font-semibold text-zinc-900">Mark as done?</h2>
+            <h2 id="confirm-done-title" className="text-sm font-semibold text-zinc-900">Progress is incomplete</h2>
             <p className="mt-1 text-sm text-zinc-500">
               This item is at{" "}
               <span className="font-medium text-zinc-700">
                 {confirmDoneRow.startingCount != null && confirmDoneRow.targetCount != null && confirmDoneRow.currentCount != null && confirmDoneRow.targetCount > confirmDoneRow.startingCount
                   ? Math.min(100, Math.round(((confirmDoneRow.currentCount - confirmDoneRow.startingCount) / (confirmDoneRow.targetCount - confirmDoneRow.startingCount)) * 100))
                   : 0}%
-              </span>{" "}
-              — marking it done will close it with incomplete progress.
+              </span>
+              . Marking it done will record the full target as delivered and close the item.
             </p>
           </div>
           <div className="flex justify-end gap-2 px-5 py-4">
