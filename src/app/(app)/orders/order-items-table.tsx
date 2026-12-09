@@ -2,6 +2,21 @@
 
 import { useRef, useState, useEffect } from "react";
 import { Columns3, Check, GripVertical } from "lucide-react";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { StatusBadge } from "@/components/ui/status-dot";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
@@ -66,6 +81,43 @@ function save(order: ColKey[], visible: Set<ColKey>) {
   try { localStorage.setItem(LS_KEY, JSON.stringify({ order, visible: [...visible] })); } catch {}
 }
 
+function SortableColItem({
+  col,
+  on,
+  onToggle,
+}: {
+  col: { key: ColKey; label: string };
+  on: boolean;
+  onToggle: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: col.key });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 }}
+      className="flex items-center gap-2 px-2 py-1.5 hover:bg-zinc-50"
+    >
+      <button
+        {...attributes}
+        {...listeners}
+        className="cursor-grab text-zinc-300 hover:text-zinc-500 active:cursor-grabbing touch-none"
+        aria-label={`Drag to reorder ${col.label}`}
+      >
+        <GripVertical aria-hidden="true" className="size-3.5 shrink-0" />
+      </button>
+      <button
+        onClick={onToggle}
+        className="flex flex-1 items-center gap-2 text-left text-[13px] text-zinc-700"
+      >
+        <span className={cn("grid size-4 shrink-0 place-items-center rounded-[4px] border transition", on ? "border-indigo-600 bg-indigo-600" : "border-zinc-300")}>
+          {on && <Check aria-hidden="true" className="size-2.5 text-white" strokeWidth={3} />}
+        </span>
+        {col.label}
+      </button>
+    </div>
+  );
+}
+
 export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
   const [order, setOrder] = useState<ColKey[]>(DEFAULT_ORDER);
   const [visible, setVisible] = useState<Set<ColKey>>(DEFAULT_VISIBLE);
@@ -76,9 +128,8 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
     setVisible(s.visible);
   }, []);
   const [open, setOpen] = useState(false);
-  const [dragOver, setDragOver] = useState<ColKey | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
-  const dragKey = useRef<ColKey | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor));
 
   const toggle = (key: ColKey) =>
     setVisible((prev) => {
@@ -88,27 +139,16 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
       return next;
     });
 
-  const onDragStart = (key: ColKey) => { dragKey.current = key; };
-  const onDragOver = (e: React.DragEvent, key: ColKey) => {
-    e.preventDefault();
-    if (dragKey.current && dragKey.current !== key) setDragOver(key);
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (over && active.id !== over.id) {
+      setOrder((prev) => {
+        const next = arrayMove(prev, prev.indexOf(active.id as ColKey), prev.indexOf(over.id as ColKey));
+        save(next, visible);
+        return next;
+      });
+    }
   };
-  const onDrop = (targetKey: ColKey) => {
-    const from = dragKey.current;
-    if (!from || from === targetKey) { setDragOver(null); return; }
-    setOrder((prev) => {
-      const arr = [...prev];
-      const fi = arr.indexOf(from);
-      const ti = arr.indexOf(targetKey);
-      arr.splice(fi, 1);
-      arr.splice(ti, 0, from);
-      save(arr, visible);
-      return arr;
-    });
-    dragKey.current = null;
-    setDragOver(null);
-  };
-  const onDragEnd = () => { dragKey.current = null; setDragOver(null); };
 
   const colDefs = order.map((k) => ALL_COLS.find((c) => c.key === k)!);
   const cols = colDefs.filter((c) => visible.has(c.key));
@@ -131,36 +171,21 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
               {/* click-outside overlay */}
               <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
               <div className="absolute right-0 top-full z-20 mt-1.5 w-48 rounded-[10px] border border-zinc-200 bg-white py-1.5 shadow-[0_8px_24px_-4px_rgba(16,24,40,0.12)]">
-                {order.map((key) => {
-                  const col = ALL_COLS.find((c) => c.key === key)!;
-                  const on = visible.has(key);
-                  const isOver = dragOver === key;
-                  return (
-                    <div
-                      key={key}
-                      draggable
-                      onDragStart={() => onDragStart(key)}
-                      onDragOver={(e) => onDragOver(e, key)}
-                      onDrop={() => onDrop(key)}
-                      onDragEnd={onDragEnd}
-                      className={cn(
-                        "flex items-center gap-2 px-2 py-1.5 transition-colors",
-                        isOver ? "bg-indigo-50" : "hover:bg-zinc-50",
-                      )}
-                    >
-                      <GripVertical aria-hidden="true" className="size-3.5 shrink-0 cursor-grab text-zinc-300 active:cursor-grabbing" />
-                      <button
-                        onClick={() => toggle(key)}
-                        className="flex flex-1 items-center gap-2 text-left text-[13px] text-zinc-700"
-                      >
-                        <span className={cn("grid size-4 shrink-0 place-items-center rounded-[4px] border transition", on ? "border-indigo-600 bg-indigo-600" : "border-zinc-300")}>
-                          {on && <Check aria-hidden="true" className="size-2.5 text-white" strokeWidth={3} />}
-                        </span>
-                        {col.label}
-                      </button>
-                    </div>
-                  );
-                })}
+                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                  <SortableContext items={order} strategy={verticalListSortingStrategy}>
+                    {order.map((key) => {
+                      const col = ALL_COLS.find((c) => c.key === key)!;
+                      return (
+                        <SortableColItem
+                          key={key}
+                          col={col}
+                          on={visible.has(key)}
+                          onToggle={() => toggle(key)}
+                        />
+                      );
+                    })}
+                  </SortableContext>
+                </DndContext>
               </div>
             </>
           )}
