@@ -77,9 +77,11 @@ export function toOrdersTableRows(
       unreadUpdates: visibleItems.reduce((sum, item) => sum + (unreadByItem[item.id] ?? 0), 0),
       items: visibleItems.map((item) => ({
         id: item.id,
+        orderId: order.id,
         channel: channelLinks([{ link: item.channelLink, title: item.channelTitle }])[0] ?? null,
         canAccept: canAcceptItem(item),
         unreadUpdates: unreadByItem[item.id] ?? 0,
+        status: item.status,
         serviceName: item.serviceName,
         serviceTitle: item.serviceTitle,
         categoryName: item.categoryName,

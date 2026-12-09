@@ -735,6 +735,7 @@ export type FlatOrderItemFilters = {
 
 export type FlatOrderItemRow = {
   id: string;
+  orderId: string;
   orderNumber: number;
   serviceName: string;
   serviceTitle: string;
@@ -786,7 +787,7 @@ export async function listFlatOrderItems(
         currentCount: true,
         deadline: true,
         assignedAt: true,
-        order: { select: { orderNumber: true } },
+        order: { select: { id: true, orderNumber: true } },
         service: { select: { name: true, category: { select: { name: true, imagePath: true } } } },
         outsourcedWorker: { select: { id: true, name: true } },
       },
@@ -798,6 +799,7 @@ export async function listFlatOrderItems(
 
   const rows: FlatOrderItemRow[] = items.map((item) => ({
     id: item.id,
+    orderId: item.order.id,
     orderNumber: item.order.orderNumber,
     serviceName: serviceLabel(item.service.name, item.service.category.name),
     serviceTitle: item.service.name,

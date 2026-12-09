@@ -63,6 +63,8 @@ function order(overrides: Partial<OrdersTableRow> = {}): OrdersTableRow {
     items: [
       {
         id: "item-1",
+        orderId: "order-1",
+        status: "PROCESSING" as const,
         channel: null,
         canAccept: false,
         serviceName: "Youtube · Watch Hours",

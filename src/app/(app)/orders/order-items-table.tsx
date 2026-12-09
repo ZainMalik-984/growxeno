@@ -1,7 +1,9 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
-import { Columns3, Check, GripVertical } from "lucide-react";
+import { useRef, useState, useEffect, useTransition } from "react";
+import { Columns3, Check, CheckCircle2, Eye, GripVertical, RotateCcw, XCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   DndContext,
   closestCenter,
@@ -20,11 +22,14 @@ import { CSS } from "@dnd-kit/utilities";
 import { StatusBadge } from "@/components/ui/status-dot";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
-import { ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
+import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { safeExternalHref } from "@/lib/orders/url-normalize";
 import { cn } from "@/lib/utils";
 import type { FlatOrderItemRow } from "@/lib/orders/queries";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
+import { changeOrderItemStatusAction } from "@/lib/orders/actions";
+import type { OrderItemStatus } from "@/generated/prisma/client";
 
 function fmt(date: Date | null): string {
   if (!date) return "—";
@@ -118,7 +123,7 @@ function SortableColItem({
   );
 }
 
-export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
+export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatOrderItemRow[]; canChangeStatus?: boolean }) {
   const [order, setOrder] = useState<ColKey[]>(DEFAULT_ORDER);
   const [visible, setVisible] = useState<Set<ColKey>>(DEFAULT_VISIBLE);
   // Hydrate from localStorage after mount (avoids SSR mismatch).
@@ -127,6 +132,8 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
     setOrder(s.order);
     setVisible(s.visible);
   }, []);
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const sensors = useSensors(useSensor(PointerSensor));
@@ -207,10 +214,11 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
                 <tr className="border-b border-zinc-100">
                   <th className="pl-5 pr-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500">#</th>
                   {cols.map((c) => (
-                    <th key={c.key} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500 last:pr-5">
+                    <th key={c.key} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
                       {c.label}
                     </th>
                   ))}
+                  <th className="pr-3 py-3"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -221,6 +229,31 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
                     row.startingCount != null && row.targetCount != null && row.currentCount != null && row.targetCount > row.startingCount
                       ? Math.min(100, Math.round(((row.currentCount - row.startingCount) / (row.targetCount - row.startingCount)) * 100))
                       : null;
+
+                  const ALL_ITEM_STATUSES = Object.keys(ORDER_ITEM_STATUS_LABELS) as OrderItemStatus[];
+                  const nextStatuses = canChangeStatus
+                    ? ALL_ITEM_STATUSES.filter((s) => canTransitionItem(row.status, s, { asAssignedWorkerOnly: false }))
+                    : [];
+                  const orderedNext = [...nextStatuses.filter((s) => s !== "CANCELLED"), ...nextStatuses.filter((s) => s === "CANCELLED")];
+
+                  const changeStatus = (status: OrderItemStatus) => {
+                    startTransition(async () => {
+                      const result = await changeOrderItemStatusAction({ itemId: row.id, status });
+                      if (result.ok) router.refresh();
+                      else toast.error(result.error);
+                    });
+                  };
+
+                  const rowMenu: ActionMenuItem[] = [
+                    { label: "View order", icon: Eye, href: `/orders/${row.orderId}` },
+                    ...(orderedNext.length > 0 ? ["separator" as const] : []),
+                    ...orderedNext.map((s) => ({
+                      label: s === "PROCESSING" ? "Accept" : s === "DONE" ? "Mark done" : s === "REFILL" ? "Send to refill" : ORDER_ITEM_STATUS_LABELS[s],
+                      icon: s === "CANCELLED" ? XCircle : s === "REFILL" ? RotateCcw : CheckCircle2,
+                      tone: s === "CANCELLED" ? "danger" as const : "default" as const,
+                      onSelect: () => changeStatus(s),
+                    })),
+                  ];
 
                   return (
                     <tr key={row.id} className="hover:bg-zinc-50/60">
@@ -285,9 +318,12 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
                           case "assigned":
                             return <td key={c.key} className="whitespace-nowrap px-4 py-3 text-zinc-700">{fmt(row.assignedAt)}</td>;
                           case "deadline":
-                            return <td key={c.key} className="whitespace-nowrap pr-5 pl-4 py-3 text-zinc-700">{fmt(row.deadline)}</td>;
+                            return <td key={c.key} className="whitespace-nowrap px-4 py-3 text-zinc-700">{fmt(row.deadline)}</td>;
                         }
                       })}
+                      <td className="py-3 pr-3 text-right">
+                        <ActionMenu label={`Actions for item #${row.orderNumber}`} items={rowMenu} buttonClassName="size-7" />
+                      </td>
                     </tr>
                   );
                 })}

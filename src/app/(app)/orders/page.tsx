@@ -312,7 +312,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               showSource={false}
               showRequests={false}
             />
-            <OrderItemsTable rows={flatItemsResult.rows} />
+            <OrderItemsTable rows={flatItemsResult.rows} canChangeStatus={canChangeItemStatus} />
             {flatItemsResult.page === 1 ? (
               <LoadMoreOnScroll
                 shown={flatItemsResult.rows.length}

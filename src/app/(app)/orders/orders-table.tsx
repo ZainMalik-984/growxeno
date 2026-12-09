@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, Trash2, X } from "lucide-react";
+import { Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, RotateCcw, Trash2, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -16,6 +16,8 @@ import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import type { OrderSourceInfo } from "@/lib/orders/source-info";
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-dot";
 import { changeOrderItemStatusAction, deleteOrderAction } from "@/lib/orders/actions";
+import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
+import type { OrderItemStatus } from "@/generated/prisma/client";
 import { cn } from "@/lib/utils";
 
 /**
@@ -36,6 +38,7 @@ export type ChannelLink = { href: string; label: string; title?: string | null }
 
 export type OrdersTableItem = {
   id: string;
+  orderId: string;
   channel: ChannelLink | null;
   /** The signed-in worker's own pending item: offer Accept. */
   canAccept: boolean;
@@ -50,6 +53,7 @@ export type OrdersTableItem = {
   assigned?: boolean;
   statusLabel: string;
   statusTone: StatusTone;
+  status: import("@/generated/prisma/client").OrderItemStatus;
   metricLabel: string | null;
   startingCount: number | null;
   currentCount: number | null;
@@ -330,6 +334,7 @@ function OrderRow({
               <ItemLine
                 key={item.id}
                 item={item}
+                orderId={order.id}
                 busy={busy === item.id}
                 onAccept={() => onAccept(item.id, [item.id])}
                 onUpdates={canPostUpdates || (item.unreadUpdates ?? 0) > 0 ? () => onUpdates(item.id) : undefined}
@@ -343,12 +348,35 @@ function OrderRow({
 }
 
 /** One item under an opened order: ring, logo + service, who has it, delivered, status. */
-function ItemLine({ item, busy, onAccept, onUpdates }: { item: OrdersTableItem; busy: boolean; onAccept: () => void; onUpdates?: () => void }) {
+function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTableItem; orderId: string; busy: boolean; onAccept: () => void; onUpdates?: () => void }) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
   const progress = itemProgress(item);
+
+  const changeStatus = (status: OrderItemStatus) => {
+    startTransition(async () => {
+      const result = await changeOrderItemStatusAction({ itemId: item.id, status });
+      if (result.ok) router.refresh();
+      else toast.error(result.error);
+    });
+  };
+
+  const ITEM_STATUSES = Object.keys(ORDER_ITEM_STATUS_LABELS) as OrderItemStatus[];
+  const nextStatuses = ITEM_STATUSES.filter((s) => canTransitionItem(item.status, s, { asAssignedWorkerOnly: false }));
+  const orderedNext = [...nextStatuses.filter((s) => s !== "CANCELLED"), ...nextStatuses.filter((s) => s === "CANCELLED")];
+
   const menu: ActionMenuItem[] = [
     ...(item.canAccept ? [{ label: busy ? "Accepting…" : "Accept task", icon: CheckCircle2, tone: "primary" as const, disabled: busy, onSelect: onAccept }] : []),
     ...(onUpdates ? [{ label: "Post update", icon: MessageSquareText, onSelect: onUpdates }] : []),
+    { label: "View order", icon: Eye, href: `/orders/${orderId}` },
     ...(item.channel ? [{ label: isYoutube(item.channel.href) ? "Open on YouTube" : "Open link", icon: ExternalLink, href: item.channel.href, external: true }] : []),
+    ...(orderedNext.length > 0 ? ["separator" as const] : []),
+    ...orderedNext.map((s) => ({
+      label: s === "PROCESSING" ? "Accept" : s === "DONE" ? "Mark done" : s === "REFILL" ? "Send to refill" : ORDER_ITEM_STATUS_LABELS[s],
+      icon: s === "CANCELLED" ? XCircle : s === "REFILL" ? RotateCcw : CheckCircle2,
+      tone: s === "CANCELLED" ? "danger" as const : "default" as const,
+      onSelect: () => changeStatus(s),
+    })),
   ];
   const assigned = item.assigned ?? item.assigneeLabel !== "Unassigned";
   return (
