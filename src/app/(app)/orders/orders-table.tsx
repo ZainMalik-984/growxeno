@@ -354,9 +354,9 @@ function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTa
   const [confirmDone, setConfirmDone] = useState(false);
   const progress = itemProgress(item);
 
-  const changeStatus = (status: OrderItemStatus) => {
+  const changeStatus = (status: OrderItemStatus, forceComplete?: boolean) => {
     startTransition(async () => {
-      const result = await changeOrderItemStatusAction({ itemId: item.id, status });
+      const result = await changeOrderItemStatusAction({ itemId: item.id, status, forceComplete });
       if (result.ok) router.refresh();
       else toast.error(result.error);
     });
@@ -426,7 +426,7 @@ function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTa
           </div>
           <div className="flex justify-end gap-2 px-5 py-4">
             <button className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-100" onClick={() => setConfirmDone(false)}>Cancel</button>
-            <button className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700" onClick={() => { changeStatus("DONE"); setConfirmDone(false); }}>Mark done</button>
+            <button className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700" onClick={() => { changeStatus("DONE", true); setConfirmDone(false); }}>Mark done</button>
           </div>
         </Modal>
       )}

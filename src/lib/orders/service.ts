@@ -751,6 +751,7 @@ export async function changeOrderItemStatus(
   actor: Actor,
   itemId: string,
   targetStatus: OrderItemStatus,
+  options?: { forceComplete?: boolean },
 ): Promise<ServiceResult> {
   return runTransaction(async (tx) => {
     const item = await tx.orderItem.findUnique({
@@ -802,10 +803,16 @@ export async function changeOrderItemStatus(
 
     // finishedAt marks the two "earned" states (D5); a done item sent to Refill clears it.
     const finishedAt = targetStatus === "DONE" || targetStatus === "CANCELLED" ? new Date() : null;
+    // forceComplete: team manually marks done with incomplete progress — set currentCount to targetCount
+    // so the item shows 100% as it would on a normally completed item.
+    const countPatch =
+      targetStatus === "DONE" && options?.forceComplete && item.targetCount !== null
+        ? { currentCount: item.targetCount }
+        : {};
     // Any status change needs the delivery accepted again (a refill, or done once more).
     await tx.orderItem.update({
       where: { id: itemId },
-      data: { status: targetStatus, finishedAt, deliveryAcceptedAt: null, deliveryAcceptedById: null },
+      data: { status: targetStatus, finishedAt, deliveryAcceptedAt: null, deliveryAcceptedById: null, ...countPatch },
     });
 
     const summary = `${actor.user.fullName} changed the item status of "${item.service.name}" on order #${item.order.orderNumber} from ${ORDER_ITEM_STATUS_LABELS[item.status]} to ${ORDER_ITEM_STATUS_LABELS[targetStatus]}`;

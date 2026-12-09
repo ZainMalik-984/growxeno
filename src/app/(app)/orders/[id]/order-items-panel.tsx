@@ -318,9 +318,9 @@ export function OrderItemsPanel({
     });
   };
 
-  const changeStatus = (itemId: string, status: OrderItemStatus) => {
+  const changeStatus = (itemId: string, status: OrderItemStatus, forceComplete?: boolean) => {
     startTransition(async () => {
-      const result = await changeOrderItemStatusAction({ itemId, status });
+      const result = await changeOrderItemStatusAction({ itemId, status, forceComplete });
       if (result.ok) {
         toast.success(result.message);
         router.refresh();
@@ -658,7 +658,7 @@ export function OrderItemsPanel({
               <button className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-100" onClick={() => setConfirmDoneItem(null)}>Cancel</button>
               <button
                 className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
-                onClick={() => { changeStatus(confirmDoneItem.id, "DONE"); setConfirmDoneItem(null); }}
+                onClick={() => { changeStatus(confirmDoneItem.id, "DONE", true); setConfirmDoneItem(null); }}
               >
                 Mark done
               </button>

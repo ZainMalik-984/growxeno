@@ -340,6 +340,7 @@ export async function getAssignmentMessageAction(input: unknown): Promise<Assign
 const changeItemStatusSchema = z.object({
   itemId: uuid,
   status: z.enum(["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"]),
+  forceComplete: z.boolean().optional(),
 });
 
 export async function changeOrderItemStatusAction(input: unknown): Promise<ActionResult> {
@@ -354,7 +355,7 @@ export async function changeOrderItemStatusAction(input: unknown): Promise<Actio
     await refreshItemStats(parsed.data.itemId, { trigger: "MANUAL", actor: auth.actor }).catch(() => undefined);
   }
 
-  const result = await changeOrderItemStatus(auth.actor, parsed.data.itemId, parsed.data.status);
+  const result = await changeOrderItemStatus(auth.actor, parsed.data.itemId, parsed.data.status, { forceComplete: parsed.data.forceComplete });
   return result.ok ? { ok: true, message: "Item status updated." } : { ok: false, error: result.error };
 }
 

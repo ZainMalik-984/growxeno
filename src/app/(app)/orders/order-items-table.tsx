@@ -139,9 +139,9 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
   const [open, setOpen] = useState(false);
   const [confirmDoneRow, setConfirmDoneRow] = useState<FlatOrderItemRow | null>(null);
 
-  const changeItemStatus = (itemId: string, status: OrderItemStatus) => {
+  const changeItemStatus = (itemId: string, status: OrderItemStatus, forceComplete?: boolean) => {
     startTransition(async () => {
-      const result = await changeOrderItemStatusAction({ itemId, status });
+      const result = await changeOrderItemStatusAction({ itemId, status, forceComplete });
       if (result.ok) router.refresh();
       else toast.error(result.error);
     });
@@ -357,7 +357,7 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
           </div>
           <div className="flex justify-end gap-2 px-5 py-4">
             <Button variant="ghost" size="sm" onClick={() => setConfirmDoneRow(null)}>Cancel</Button>
-            <Button variant="accent" size="sm" onClick={() => { changeItemStatus(confirmDoneRow.id, "DONE"); setConfirmDoneRow(null); }}>Mark done</Button>
+            <Button variant="accent" size="sm" onClick={() => { changeItemStatus(confirmDoneRow.id, "DONE", true); setConfirmDoneRow(null); }}>Mark done</Button>
           </div>
         </Modal>
       )}
