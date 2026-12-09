@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect } from "react";
-import { Columns3, Check } from "lucide-react";
+import { Columns3, Check, ChevronUp, ChevronDown } from "lucide-react";
 import { StatusBadge } from "@/components/ui/status-dot";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
@@ -37,27 +37,44 @@ const ALL_COLS: { key: ColKey; label: string }[] = [
   { key: "deadline", label: "Deadline" },
 ];
 
-const DEFAULT_COLS: ColKey[] = ["service", "channel", "status", "assignee", "current", "need", "stop", "deadline"];
-const LS_KEY = "orders-items-columns";
+const DEFAULT_ORDER: ColKey[] = ALL_COLS.map((c) => c.key);
+const DEFAULT_VISIBLE = new Set<ColKey>(["service", "channel", "status", "assignee", "current", "need", "stop", "deadline"]);
+const LS_KEY = "orders-items-columns-v2";
 
-function loadCols(): Set<ColKey> {
+type SavedState = { order: ColKey[]; visible: ColKey[] };
+
+function loadState(): { order: ColKey[]; visible: Set<ColKey> } {
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
-      const parsed: unknown = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        const valid = parsed.filter((v): v is ColKey => ALL_COLS.some((c) => c.key === v));
-        if (valid.length > 0) return new Set(valid);
-      }
+      const parsed = JSON.parse(raw) as Partial<SavedState>;
+      const allKeys = new Set(ALL_COLS.map((c) => c.key));
+      const order = Array.isArray(parsed.order)
+        ? [...parsed.order.filter((k): k is ColKey => allKeys.has(k as ColKey)),
+           ...ALL_COLS.map((c) => c.key).filter((k) => !parsed.order!.includes(k))]
+        : DEFAULT_ORDER;
+      const visible = Array.isArray(parsed.visible)
+        ? new Set(parsed.visible.filter((k): k is ColKey => allKeys.has(k as ColKey)))
+        : DEFAULT_VISIBLE;
+      return { order, visible };
     }
   } catch {}
-  return new Set(DEFAULT_COLS);
+  return { order: DEFAULT_ORDER, visible: DEFAULT_VISIBLE };
+}
+
+function save(order: ColKey[], visible: Set<ColKey>) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify({ order, visible: [...visible] })); } catch {}
 }
 
 export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
-  const [visible, setVisible] = useState<Set<ColKey>>(new Set(DEFAULT_COLS));
+  const [order, setOrder] = useState<ColKey[]>(DEFAULT_ORDER);
+  const [visible, setVisible] = useState<Set<ColKey>>(DEFAULT_VISIBLE);
   // Hydrate from localStorage after mount (avoids SSR mismatch).
-  useEffect(() => { setVisible(loadCols()); }, []);
+  useEffect(() => {
+    const s = loadState();
+    setOrder(s.order);
+    setVisible(s.visible);
+  }, []);
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
 
@@ -65,11 +82,23 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
     setVisible((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key); else next.add(key);
-      try { localStorage.setItem(LS_KEY, JSON.stringify([...next])); } catch {}
+      save(order, next);
       return next;
     });
 
-  const cols = ALL_COLS.filter((c) => visible.has(c.key));
+  const move = (key: ColKey, dir: -1 | 1) =>
+    setOrder((prev) => {
+      const idx = prev.indexOf(key);
+      const next = idx + dir;
+      if (next < 0 || next >= prev.length) return prev;
+      const arr = [...prev];
+      [arr[idx], arr[next]] = [arr[next], arr[idx]];
+      save(arr, visible);
+      return arr;
+    });
+
+  const colDefs = order.map((k) => ALL_COLS.find((c) => c.key === k)!);
+  const cols = colDefs.filter((c) => visible.has(c.key));
 
   return (
     <div className="space-y-3">
@@ -88,20 +117,40 @@ export function OrderItemsTable({ rows }: { rows: FlatOrderItemRow[] }) {
             <>
               {/* click-outside overlay */}
               <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-              <div className="absolute right-0 top-full z-20 mt-1.5 w-44 rounded-[10px] border border-zinc-200 bg-white py-1.5 shadow-[0_8px_24px_-4px_rgba(16,24,40,0.12)]">
-                {ALL_COLS.map(({ key, label }) => {
+              <div className="absolute right-0 top-full z-20 mt-1.5 w-52 rounded-[10px] border border-zinc-200 bg-white py-1.5 shadow-[0_8px_24px_-4px_rgba(16,24,40,0.12)]">
+                {order.map((key, idx) => {
+                  const col = ALL_COLS.find((c) => c.key === key)!;
                   const on = visible.has(key);
                   return (
-                    <button
-                      key={key}
-                      onClick={() => toggle(key)}
-                      className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] text-zinc-700 hover:bg-zinc-50"
-                    >
-                      <span className={cn("grid size-4 shrink-0 place-items-center rounded-[4px] border transition", on ? "border-indigo-600 bg-indigo-600" : "border-zinc-300")}>
-                        {on && <Check aria-hidden="true" className="size-2.5 text-white" strokeWidth={3} />}
-                      </span>
-                      {label}
-                    </button>
+                    <div key={key} className="flex items-center gap-1 px-2 py-1 hover:bg-zinc-50">
+                      <button
+                        onClick={() => toggle(key)}
+                        className="flex flex-1 items-center gap-2.5 text-left text-[13px] text-zinc-700"
+                      >
+                        <span className={cn("grid size-4 shrink-0 place-items-center rounded-[4px] border transition", on ? "border-indigo-600 bg-indigo-600" : "border-zinc-300")}>
+                          {on && <Check aria-hidden="true" className="size-2.5 text-white" strokeWidth={3} />}
+                        </span>
+                        {col.label}
+                      </button>
+                      <div className="flex flex-col">
+                        <button
+                          onClick={() => move(key, -1)}
+                          disabled={idx === 0}
+                          className="rounded p-0.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-20"
+                          aria-label={`Move ${col.label} up`}
+                        >
+                          <ChevronUp className="size-3" />
+                        </button>
+                        <button
+                          onClick={() => move(key, 1)}
+                          disabled={idx === order.length - 1}
+                          className="rounded p-0.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-20"
+                          aria-label={`Move ${col.label} down`}
+                        >
+                          <ChevronDown className="size-3" />
+                        </button>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
