@@ -236,6 +236,7 @@ export function OrderItemsPanel({
   // Reject from the menu (2026-11-15).
   const [rejectItem, setRejectItem] = useState<OrderItemRow | null>(null);
   const [reassignItem, setReassignItem] = useState<OrderItemRow | null>(null);
+  const [confirmDoneItem, setConfirmDoneItem] = useState<OrderItemRow | null>(null);
 
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const selectedMetricType = serviceById.get(form.serviceId)?.metricType ?? null;
@@ -610,7 +611,15 @@ export function OrderItemsPanel({
                             className="rounded-[8px] max-sm:h-10 max-sm:flex-1"
                             disabled={pending || (status === "DONE" && doneBlocker !== null)}
                             title={status === "DONE" && doneBlocker ? doneBlocker : undefined}
-                            onClick={() => changeStatus(item.id, status)}
+                            onClick={() => {
+                              if (status === "DONE" && !asAssignedWorkerOnly) {
+                                const start = Math.max(0, item.startingCount ?? 0);
+                                const required = Math.max(0, (item.targetCount ?? 0) - start);
+                                const pct = required > 0 ? Math.min(100, Math.round((Math.max(0, (item.currentCount ?? start) - start) / required) * 100)) : 100;
+                                if (item.service.metricType && pct < 100) { setConfirmDoneItem(item); return; }
+                              }
+                              changeStatus(item.id, status);
+                            }}
                           >
                             <action.icon aria-hidden="true" className="size-3.5" />
                             {action.label}
@@ -632,6 +641,31 @@ export function OrderItemsPanel({
           </ul>
         </>
       )}
+
+      {confirmDoneItem && (() => {
+        const start = Math.max(0, confirmDoneItem.startingCount ?? 0);
+        const required = Math.max(0, (confirmDoneItem.targetCount ?? 0) - start);
+        const pct = required > 0 ? Math.min(100, Math.round((Math.max(0, (confirmDoneItem.currentCount ?? start) - start) / required) * 100)) : 0;
+        return (
+          <Modal open onClose={() => setConfirmDoneItem(null)} labelledBy="confirm-done-panel-title" className="sm:max-w-sm">
+            <div className="px-5 py-4 border-b border-zinc-100">
+              <h2 id="confirm-done-panel-title" className="text-sm font-semibold text-zinc-900">Mark as done?</h2>
+              <p className="mt-1 text-sm text-zinc-500">
+                This item is at <span className="font-medium text-zinc-700">{pct}%</span> — marking it done will close it with incomplete progress.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-4">
+              <button className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-100" onClick={() => setConfirmDoneItem(null)}>Cancel</button>
+              <button
+                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
+                onClick={() => { changeStatus(confirmDoneItem.id, "DONE"); setConfirmDoneItem(null); }}
+              >
+                Mark done
+              </button>
+            </div>
+          </Modal>
+        );
+      })()}
 
       <Modal open={dialogItemId !== null} onClose={closeDialog} labelledBy="order-item-dialog-title" className={MODAL_SHELL}>
         <div className="flex items-start gap-3 border-b border-zinc-100 px-6 py-5">

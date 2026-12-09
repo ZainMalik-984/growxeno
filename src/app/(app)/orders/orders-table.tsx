@@ -351,6 +351,7 @@ function OrderRow({
 function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTableItem; orderId: string; busy: boolean; onAccept: () => void; onUpdates?: () => void }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
+  const [confirmDone, setConfirmDone] = useState(false);
   const progress = itemProgress(item);
 
   const changeStatus = (status: OrderItemStatus) => {
@@ -375,7 +376,7 @@ function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTa
       label: s === "PROCESSING" ? "Accept" : s === "DONE" ? "Mark done" : s === "REFILL" ? "Send to refill" : ORDER_ITEM_STATUS_LABELS[s],
       icon: s === "CANCELLED" ? XCircle : s === "REFILL" ? RotateCcw : CheckCircle2,
       tone: s === "CANCELLED" ? "danger" as const : "default" as const,
-      onSelect: () => changeStatus(s),
+      onSelect: s === "DONE" && progress && progress.percent < 100 ? () => setConfirmDone(true) : () => changeStatus(s),
     })),
   ];
   const assigned = item.assigned ?? item.assigneeLabel !== "Unassigned";
@@ -413,6 +414,22 @@ function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTa
         <StatusDot tone={item.statusTone} label={item.statusLabel} />
         {menu.length > 0 ? <ActionMenu label={`Actions for ${item.serviceTitle ?? item.serviceName}`} items={menu} buttonClassName="size-7" /> : null}
       </div>
+      {confirmDone && (
+        <Modal open onClose={() => setConfirmDone(false)} labelledBy={`confirm-done-${item.id}`} className="sm:max-w-sm">
+          <div className="px-5 py-4 border-b border-zinc-100">
+            <h2 id={`confirm-done-${item.id}`} className="text-sm font-semibold text-zinc-900">Mark as done?</h2>
+            <p className="mt-1 text-sm text-zinc-500">
+              This item is at{" "}
+              <span className="font-medium text-zinc-700">{progress?.percent ?? 0}%</span>
+              {" "}— marking it done will close it with incomplete progress.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2 px-5 py-4">
+            <button className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-100" onClick={() => setConfirmDone(false)}>Cancel</button>
+            <button className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700" onClick={() => { changeStatus("DONE"); setConfirmDone(false); }}>Mark done</button>
+          </div>
+        </Modal>
+      )}
     </li>
   );
 }

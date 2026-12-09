@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils";
 import type { FlatOrderItemRow } from "@/lib/orders/queries";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
+import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
 import { changeOrderItemStatusAction } from "@/lib/orders/actions";
 import type { OrderItemStatus } from "@/generated/prisma/client";
 
@@ -135,6 +137,15 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
+  const [confirmDoneRow, setConfirmDoneRow] = useState<FlatOrderItemRow | null>(null);
+
+  const changeItemStatus = (itemId: string, status: OrderItemStatus) => {
+    startTransition(async () => {
+      const result = await changeOrderItemStatusAction({ itemId, status });
+      if (result.ok) router.refresh();
+      else toast.error(result.error);
+    });
+  };
   const btnRef = useRef<HTMLButtonElement>(null);
   const sensors = useSensors(useSensor(PointerSensor));
 
@@ -236,14 +247,6 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
                     : [];
                   const orderedNext = [...nextStatuses.filter((s) => s !== "CANCELLED"), ...nextStatuses.filter((s) => s === "CANCELLED")];
 
-                  const changeStatus = (status: OrderItemStatus) => {
-                    startTransition(async () => {
-                      const result = await changeOrderItemStatusAction({ itemId: row.id, status });
-                      if (result.ok) router.refresh();
-                      else toast.error(result.error);
-                    });
-                  };
-
                   const rowMenu: ActionMenuItem[] = [
                     { label: "View order", icon: Eye, href: `/orders/${row.orderId}` },
                     ...(orderedNext.length > 0 ? ["separator" as const] : []),
@@ -251,7 +254,13 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
                       label: s === "PROCESSING" ? "Accept" : s === "DONE" ? "Mark done" : s === "REFILL" ? "Send to refill" : ORDER_ITEM_STATUS_LABELS[s],
                       icon: s === "CANCELLED" ? XCircle : s === "REFILL" ? RotateCcw : CheckCircle2,
                       tone: s === "CANCELLED" ? "danger" as const : "default" as const,
-                      onSelect: () => changeStatus(s),
+                      onSelect: () => {
+                        if (s === "DONE" && progress !== null && progress < 100) {
+                          setConfirmDoneRow(row);
+                        } else {
+                          changeItemStatus(row.id, s);
+                        }
+                      },
                     })),
                   ];
 
@@ -331,6 +340,26 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
             </table>
           </div>
         </Card>
+      )}
+      {confirmDoneRow && (
+        <Modal open onClose={() => setConfirmDoneRow(null)} labelledBy="confirm-done-title" className="sm:max-w-sm">
+          <div className="px-5 py-4 border-b border-zinc-100">
+            <h2 id="confirm-done-title" className="text-sm font-semibold text-zinc-900">Mark as done?</h2>
+            <p className="mt-1 text-sm text-zinc-500">
+              This item is at{" "}
+              <span className="font-medium text-zinc-700">
+                {confirmDoneRow.startingCount != null && confirmDoneRow.targetCount != null && confirmDoneRow.currentCount != null && confirmDoneRow.targetCount > confirmDoneRow.startingCount
+                  ? Math.min(100, Math.round(((confirmDoneRow.currentCount - confirmDoneRow.startingCount) / (confirmDoneRow.targetCount - confirmDoneRow.startingCount)) * 100))
+                  : 0}%
+              </span>{" "}
+              — marking it done will close it with incomplete progress.
+            </p>
+          </div>
+          <div className="flex justify-end gap-2 px-5 py-4">
+            <Button variant="ghost" size="sm" onClick={() => setConfirmDoneRow(null)}>Cancel</Button>
+            <Button variant="accent" size="sm" onClick={() => { changeItemStatus(confirmDoneRow.id, "DONE"); setConfirmDoneRow(null); }}>Mark done</Button>
+          </div>
+        </Modal>
       )}
     </div>
   );
