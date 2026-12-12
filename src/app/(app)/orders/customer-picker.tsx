@@ -50,6 +50,7 @@ export function CustomerPicker({
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createEmail, setCreateEmail] = useState("");
+  const [createUsername, setCreateUsername] = useState("");
   const [createError, setCreateError] = useState<string | undefined>();
   const containerRef = useRef<HTMLDivElement>(null);
   // Tracks the value the parent form has committed to — only updated by select() or clear().
@@ -128,6 +129,7 @@ export function CustomerPicker({
   const openCreate = () => {
     setCreateError(undefined);
     setCreateEmail("");
+    setCreateUsername("");
     setShowCreate(true);
   };
 
@@ -136,7 +138,7 @@ export function CustomerPicker({
     if (!name) return;
     setCreating(true);
     setCreateError(undefined);
-    createCustomerAction({ name, type: "INDIVIDUAL", email: createEmail || undefined }).then((result) => {
+    createCustomerAction({ name, type: "INDIVIDUAL", email: createEmail || undefined, username: createUsername.trim() || undefined }).then((result) => {
       setCreating(false);
       if (result.ok) {
         toast.success(result.message);
@@ -206,6 +208,13 @@ export function CustomerPicker({
                   </button>
                 </li>
               ))}
+              {canCreate ? (
+                <li className="border-t border-line">
+                  <button type="button" onClick={openCreate} className="flex w-full items-center px-3 py-2 text-left text-[13px] text-ink hover:bg-canvas-subtle">
+                    Create &ldquo;{term}&rdquo; as a new customer
+                  </button>
+                </li>
+              ) : null}
             </ul>
           ) : (
             <div className="px-3 py-3 text-[13px]">
@@ -228,6 +237,9 @@ export function CustomerPicker({
           <div className="mt-5 space-y-4">
             <Field label="Name" htmlFor="create-customer-name">
               <Input id="create-customer-name" value={query} onChange={(event) => setQuery(event.target.value)} />
+            </Field>
+            <Field label="Username" htmlFor="create-customer-username" hint="Must be unique. Defaults to the name if left blank.">
+              <Input id="create-customer-username" value={createUsername} onChange={(event) => setCreateUsername(event.target.value)} autoComplete="off" />
             </Field>
             <Field label="Email" htmlFor="create-customer-email" hint="Optional.">
               <Input id="create-customer-email" type="email" value={createEmail} onChange={(event) => setCreateEmail(event.target.value)} />
