@@ -113,7 +113,13 @@ export function validateItem(item: DraftItem, services: readonly ServicePickerRo
   if (item.workerId && item.workerCost !== null && item.workerCost.trim() !== "" && !MONEY.test(item.workerCost.trim())) {
     errors.workerCost = "Enter an amount like 1750 or 1750.50.";
   }
-  if (!d.metricType) return errors;
+  if (!d.metricType) {
+    if (!d.service?.hasLink) return errors;
+    const optional = item.channelLink.trim();
+    if (!optional && !d.service.linkOptional) errors.channelLink = "Add the link.";
+    else if (optional && !safeExternalHref(optional)) errors.channelLink = "Enter a full link, starting with https://";
+    return errors;
+  }
   const link = item.channelLink.trim();
   if (!link) errors.channelLink = `Add the ${linkFieldFor(d.metricType, d.service?.categoryName).noun} link.`;
   else if (!safeExternalHref(link)) errors.channelLink = "Enter a full link, starting with https://";
@@ -140,7 +146,7 @@ export function withService(item: DraftItem, nextId: string, services: readonly 
   const nextMetric = services.find((s) => s.id === nextId)?.metricType ?? null;
   item = { ...item, workerCost: null, workerCostCurrency: null };
   if (!nextId) return { ...item, serviceId: "" }; // keep the typed values in case another service is picked
-  if (!nextMetric) return { ...item, serviceId: nextId, channelLink: "", startingCount: "", requiredCount: "" };
+  if (!nextMetric) return { ...item, serviceId: nextId, startingCount: "", requiredCount: "" };
   if (nextMetric !== currentMetric) return { ...item, serviceId: nextId, startingCount: "", requiredCount: "" };
   return { ...item, serviceId: nextId };
 }
@@ -248,6 +254,21 @@ export function OrderItemEditor({
                 Pick a service. The link <span className="break-all font-medium">{item.channelLink.trim()}</span> is kept.
               </span>
             </p>
+          ) : null
+        ) : !d.metricType ? (
+          d.service?.hasLink ? (
+          <FormField label={d.service.linkOptional ? "Link (optional)" : "Link"} htmlFor={id("channelLink")} error={errors.channelLink}>
+            <Input
+              id={id("channelLink")}
+              className={FIELD_CLASS}
+              type="url"
+              placeholder="https://…"
+              value={item.channelLink}
+              aria-invalid={Boolean(errors.channelLink) || undefined}
+              aria-describedby={errors.channelLink ? `${id("channelLink")}-error` : undefined}
+              onChange={(event) => onChange({ ...item, channelLink: event.target.value }, ["channelLink"])}
+            />
+          </FormField>
           ) : null
         ) : d.metricType ? (
           <div className="space-y-4">

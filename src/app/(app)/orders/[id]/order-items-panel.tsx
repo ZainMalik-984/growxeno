@@ -239,7 +239,8 @@ export function OrderItemsPanel({
   const [confirmDoneItem, setConfirmDoneItem] = useState<OrderItemRow | null>(null);
 
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
-  const selectedMetricType = serviceById.get(form.serviceId)?.metricType ?? null;
+  const selectedService = serviceById.get(form.serviceId) ?? null;
+  const selectedMetricType = selectedService?.metricType ?? null;
   // A wrong YouTube link stops the item being saved (2026-11-12), reported by the preview.
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const dialogLink = selectedMetricType
@@ -279,7 +280,7 @@ export function OrderItemsPanel({
       const payload = {
         serviceId: form.serviceId,
         description: form.description || undefined,
-        channelLink: selectedMetricType ? form.channelLink || undefined : undefined,
+        channelLink: selectedMetricType || selectedService?.hasLink ? form.channelLink || undefined : undefined,
         targetCount: selectedMetricType
           ? isNew
             ? form.requiredCount !== ""
@@ -693,6 +694,19 @@ export function OrderItemsPanel({
             />
           </Field>
 
+          {selectedService && !selectedMetricType && selectedService.hasLink ? (
+            <Field label={selectedService.linkOptional ? "Link (optional)" : "Link"} htmlFor="item-channel-link">
+              <Input
+                id="item-channel-link"
+                className={FIELD}
+                type="url"
+                placeholder="https://…"
+                value={form.channelLink}
+                onChange={(event) => setForm((c) => ({ ...c, channelLink: event.target.value }))}
+              />
+            </Field>
+          ) : null}
+
           {selectedMetricType ? (
             <div className="space-y-3 rounded-[12px] bg-zinc-50 p-4 max-sm:bg-transparent max-sm:p-0">
               <Field label={dialogLink.label} htmlFor="item-channel-link" hint={`The client's ${dialogLink.noun}.`}>
@@ -809,6 +823,7 @@ export function OrderItemsPanel({
             disabled={
               pending ||
               !form.serviceId ||
+              (!selectedMetricType && selectedService?.hasLink && !selectedService.linkOptional && !form.channelLink.trim()) ||
               (selectedMetricType != null &&
                 (!form.channelLink.trim() ||
                   linkProblem !== null ||

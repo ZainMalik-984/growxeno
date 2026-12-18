@@ -296,7 +296,7 @@ export function CreateOrderForm({
           const itemResult = await addOrderItemAction({
             orderId: result.orderId,
             serviceId: item.serviceId,
-            channelLink: d.metricType ? item.channelLink.trim() || undefined : undefined,
+            channelLink: d.metricType || d.service?.hasLink ? item.channelLink.trim() || undefined : undefined,
             targetCount: d.metricType && d.targetValue !== null ? d.targetValue : undefined,
             currentCount: d.metricType ? d.startingValue : undefined,
           });

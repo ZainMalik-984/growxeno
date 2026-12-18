@@ -353,11 +353,16 @@ export type OrderItemInput = {
 
 /** Validates and normalizes the metric fields against the chosen service's `metricType`, if any. */
 function resolveMetricFields(
-  service: { name: string; metricType: string | null; category?: { name: string } | null },
+  service: { name: string; metricType: string | null; hasLink?: boolean; linkOptional?: boolean; category?: { name: string } | null },
   input: OrderItemInput,
 ): { channelLink: string | null; targetCount: number | null; currentCount: number | null } {
   if (!service.metricType) {
-    return { channelLink: null, targetCount: null, currentCount: null };
+    // No growth metric: the service's own link setting decides (e.g. "Apply for Monetization").
+    if (!service.hasLink) return { channelLink: null, targetCount: null, currentCount: null };
+    const link = input.channelLink?.trim() || null;
+    if (!link && !service.linkOptional) throw new ServiceRejection(`"${service.name}" needs a link.`);
+    if (link && !safeExternalHref(link)) throw new ServiceRejection("Enter a valid link, including https://.");
+    return { channelLink: link, targetCount: null, currentCount: null };
   }
   const channelLink = input.channelLink?.trim() || null;
   const noun = linkFieldFor(service.metricType as ServiceMetricType, service.category?.name).noun;
@@ -393,7 +398,7 @@ export async function addOrderItem(
       tx.order.findUnique({ where: { id: orderId }, select: { orderNumber: true, deadline: true, createdAt: true } }),
       tx.service.findUnique({
         where: { id: input.serviceId },
-        select: { id: true, name: true, categoryId: true, metricType: true, category: { select: { name: true } } },
+        select: { id: true, name: true, categoryId: true, metricType: true, hasLink: true, linkOptional: true, category: { select: { name: true } } },
       }),
       getWorkerDeadlineSettings(tx),
     ]);
@@ -461,7 +466,7 @@ export async function updateOrderItem(
 
     const service = await tx.service.findUnique({
       where: { id: input.serviceId },
-      select: { id: true, name: true, categoryId: true, metricType: true, category: { select: { name: true } } },
+      select: { id: true, name: true, categoryId: true, metricType: true, hasLink: true, linkOptional: true, category: { select: { name: true } } },
     });
     if (!service) throw new ServiceRejection("That service no longer exists.");
 

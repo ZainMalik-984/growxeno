@@ -10,10 +10,10 @@ import type { ServicePickerRow } from "@/lib/services/queries";
 import { youtubeLinkProblem } from "@/lib/youtube/link";
 
 const services: ServicePickerRow[] = [
-  { id: "views", name: "Views", categoryName: "Youtube", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: "VIEWS" },
-  { id: "subs", name: "Subscribers", categoryName: "Youtube", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: "SUBSCRIBERS" },
-  { id: "ig", name: "Followers", categoryName: "Instagram", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: "FOLLOWERS" },
-  { id: "logo", name: "Logo design", categoryName: "Design", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: null },
+  { id: "views", name: "Views", categoryName: "Youtube", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: "VIEWS" , hasLink: false, linkOptional: false},
+  { id: "subs", name: "Subscribers", categoryName: "Youtube", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: "SUBSCRIBERS" , hasLink: false, linkOptional: false},
+  { id: "ig", name: "Followers", categoryName: "Instagram", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: "FOLLOWERS" , hasLink: false, linkOptional: false},
+  { id: "logo", name: "Logo design", categoryName: "Design", categoryImageUrl: null, basePrice: null, currency: "USD", metricType: null , hasLink: false, linkOptional: false},
 ];
 
 const draft = (over: Partial<DraftItem>): DraftItem => ({

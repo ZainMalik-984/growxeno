@@ -22,6 +22,9 @@ export type ServiceInput = {
   basePrice?: string | null;
   currency?: string;
   metricType?: ServiceMetricType | null;
+  /** Non-metric services only: order items take a link, and whether it may be left empty. */
+  hasLink?: boolean;
+  linkOptional?: boolean;
   /** YouTube numbers to follow (2026-11-13); see tracked-stats.ts. */
   trackedStats?: readonly string[];
 };
@@ -34,6 +37,8 @@ function normalizeServiceInput(input: ServiceInput) {
     basePrice: input.basePrice?.trim() || null,
     currency: (input.currency?.trim() || "USD").toUpperCase(),
     metricType: input.metricType || null,
+    hasLink: !input.metricType && Boolean(input.hasLink),
+    linkOptional: !input.metricType && Boolean(input.hasLink) && Boolean(input.linkOptional),
     trackedStats: STAT_KEYS.filter((key) => input.trackedStats?.includes(key)),
   };
 }
@@ -62,6 +67,8 @@ export async function createServiceRecord(
         basePrice: data.basePrice,
         currency: data.currency,
         metricType: data.metricType,
+        hasLink: data.hasLink,
+        linkOptional: data.linkOptional,
         trackedStats: data.trackedStats,
       },
       select: { id: true },
@@ -113,6 +120,8 @@ export async function updateServiceRecord(
         basePrice: data.basePrice,
         currency: data.currency,
         metricType: data.metricType,
+        hasLink: data.hasLink,
+        linkOptional: data.linkOptional,
         trackedStats: data.trackedStats,
       },
     });

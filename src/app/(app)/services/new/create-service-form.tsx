@@ -21,6 +21,8 @@ export function CreateServiceForm({ categories }: { categories: ReadonlyArray<{ 
   const [basePrice, setBasePrice] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [metricType, setMetricType] = useState<ServiceMetricType | "">("");
+  const [hasLink, setHasLink] = useState(false);
+  const [linkOptional, setLinkOptional] = useState(false);
   const [trackedStats, setTrackedStats] = useState<StatKey[]>([]);
   const [error, setError] = useState<string | undefined>();
 
@@ -35,6 +37,8 @@ export function CreateServiceForm({ categories }: { categories: ReadonlyArray<{ 
         basePrice: basePrice || undefined,
         currency,
         metricType: metricType || null,
+        hasLink: !metricType && hasLink,
+        linkOptional: !metricType && hasLink && linkOptional,
         trackedStats,
       });
       if (result.ok) {
@@ -127,6 +131,39 @@ export function CreateServiceForm({ categories }: { categories: ReadonlyArray<{ 
 
       {metricType ? (
         <TrackedStatsSwitches metricType={metricType} value={trackedStats} onChange={setTrackedStats} disabled={pending} />
+      ) : null}
+
+      {!metricType ? (
+        <div className="space-y-2 rounded-[8px] border border-zinc-200 p-3">
+          <label className="flex items-start gap-2 text-[13px] text-ink">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={hasLink}
+              disabled={pending}
+              onChange={(event) => setHasLink(event.target.checked)}
+            />
+            <span>
+              Order items have a link
+              <span className="block text-xs text-ink-faint">Shows a link field when this service is added to an order.</span>
+            </span>
+          </label>
+          {hasLink ? (
+            <label className="flex items-start gap-2 text-[13px] text-ink">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={linkOptional}
+                disabled={pending}
+                onChange={(event) => setLinkOptional(event.target.checked)}
+              />
+              <span>
+                Link is optional
+                <span className="block text-xs text-ink-faint">Off: an order item can&apos;t be saved without the link.</span>
+              </span>
+            </label>
+          ) : null}
+        </div>
       ) : null}
 
       {error ? (

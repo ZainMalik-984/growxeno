@@ -30,6 +30,8 @@ const serviceInputSchema = z.object({
   // Which of the three growth metrics this service sells, if any (owner-directed
   // redesign, confirmed directly 2026-09-27) — see src/lib/services/metric-type.ts.
   metricType: z.enum(SERVICE_METRIC_TYPES).nullable().optional(),
+  hasLink: z.boolean().optional(),
+  linkOptional: z.boolean().optional(),
   trackedStats: z.array(z.enum(STAT_KEYS)).max(4).optional(),
 });
 

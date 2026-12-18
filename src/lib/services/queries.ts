@@ -102,6 +102,8 @@ export type ServiceDetail = {
   basePrice: string | null;
   currency: string;
   metricType: ServiceMetricType | null;
+  hasLink: boolean;
+  linkOptional: boolean;
   trackedStats: StatKey[];
   isActive: boolean;
   category: { id: string; name: string };
@@ -119,6 +121,8 @@ export async function getServiceDetail(serviceId: string): Promise<ServiceDetail
       basePrice: true,
       currency: true,
       metricType: true,
+      hasLink: true,
+      linkOptional: true,
       trackedStats: true,
       isActive: true,
       category: { select: { id: true, name: true } },
@@ -136,6 +140,8 @@ export async function getServiceDetail(serviceId: string): Promise<ServiceDetail
     basePrice: service.basePrice ? service.basePrice.toString() : null,
     currency: service.currency,
     metricType: service.metricType,
+    hasLink: service.hasLink,
+    linkOptional: service.linkOptional,
     trackedStats: service.trackedStats.filter(isStatKey),
     isActive: service.isActive,
     category: service.category,
@@ -171,6 +177,9 @@ export type ServicePickerRow = {
   currency: string;
   /** Drives which structured fields the Order Item form shows — see src/lib/services/metric-type.ts. */
   metricType: ServiceMetricType | null;
+  /** No metric: whether items take a link, and whether it may be empty. */
+  hasLink: boolean;
+  linkOptional: boolean;
 };
 
 /** All active services, for the Order Item picker. */
@@ -183,6 +192,8 @@ export async function listServicesForOrderPicker(): Promise<ServicePickerRow[]> 
       basePrice: true,
       currency: true,
       metricType: true,
+      hasLink: true,
+      linkOptional: true,
       category: { select: { name: true, imagePath: true } },
     },
     orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
@@ -196,5 +207,7 @@ export async function listServicesForOrderPicker(): Promise<ServicePickerRow[]> 
     basePrice: service.basePrice ? service.basePrice.toString() : null,
     currency: service.currency,
     metricType: service.metricType,
+    hasLink: service.hasLink,
+    linkOptional: service.linkOptional,
   }));
 }

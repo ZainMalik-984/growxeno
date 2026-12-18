@@ -31,6 +31,8 @@ export function ServiceProfileForm({
   const [basePrice, setBasePrice] = useState(service.basePrice ?? "");
   const [currency, setCurrency] = useState(service.currency);
   const [metricType, setMetricType] = useState<ServiceMetricType | "">(service.metricType ?? "");
+  const [hasLink, setHasLink] = useState(service.hasLink);
+  const [linkOptional, setLinkOptional] = useState(service.linkOptional);
   const [trackedStats, setTrackedStats] = useState<StatKey[]>(service.trackedStats);
   const [error, setError] = useState<string | undefined>();
 
@@ -50,6 +52,10 @@ export function ServiceProfileForm({
           {
             label: "Metric type",
             value: service.metricType ? SERVICE_METRIC_TYPE_LABELS[service.metricType] : <span className="text-ink-faint">—</span>,
+          },
+          {
+            label: "Order item link",
+            value: service.metricType ? "Required" : service.hasLink ? (service.linkOptional ? "Optional" : "Required") : <span className="text-ink-faint">None</span>,
           },
           {
             label: "YouTube stats",
@@ -75,6 +81,8 @@ export function ServiceProfileForm({
         basePrice: basePrice || undefined,
         currency,
         metricType: metricType || null,
+        hasLink: !metricType && hasLink,
+        linkOptional: !metricType && hasLink && linkOptional,
         trackedStats,
       });
       if (result.ok) {
@@ -165,6 +173,39 @@ export function ServiceProfileForm({
 
       {metricType ? (
         <TrackedStatsSwitches metricType={metricType} value={trackedStats} onChange={setTrackedStats} disabled={pending} />
+      ) : null}
+
+      {!metricType ? (
+        <div className="space-y-2 rounded-[8px] border border-zinc-200 p-3">
+          <label className="flex items-start gap-2 text-[13px] text-ink">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={hasLink}
+              disabled={pending}
+              onChange={(event) => setHasLink(event.target.checked)}
+            />
+            <span>
+              Order items have a link
+              <span className="block text-xs text-ink-faint">Shows a link field when this service is added to an order.</span>
+            </span>
+          </label>
+          {hasLink ? (
+            <label className="flex items-start gap-2 text-[13px] text-ink">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={linkOptional}
+                disabled={pending}
+                onChange={(event) => setLinkOptional(event.target.checked)}
+              />
+              <span>
+                Link is optional
+                <span className="block text-xs text-ink-faint">Off: an order item can&apos;t be saved without the link.</span>
+              </span>
+            </label>
+          ) : null}
+        </div>
       ) : null}
 
       {error ? (

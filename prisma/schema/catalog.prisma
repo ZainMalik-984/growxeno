@@ -97,6 +97,12 @@ model Service {
   /// structured channel-link/target-count/current-count fields.
   metricType ServiceMetricType? @map("metric_type")
 
+  /// For a service with no metric type: whether its order items take a link
+  /// (2026-12-18, e.g. "Apply for Monetization"). Metric services always do.
+  hasLink Boolean @default(false) @map("has_link")
+  /// With `hasLink`: true lets an order item be saved without the link.
+  linkOptional Boolean @default(false) @map("link_optional")
+
   /// Public YouTube numbers this service follows (owner request, 2026-11-13):
   /// any of "subscribers", "views", "likes", "comments". Only these are read,
   /// stored and shown for its items; the progress stat is always included
