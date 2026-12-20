@@ -40,6 +40,7 @@ export async function prepareAssignmentMessages(
     where: { id: itemId },
     select: {
       channelLink: true,
+      assignedAt: true,
       startingCount: true,
       targetCount: true,
       workerCost: true,
@@ -57,7 +58,7 @@ export async function prepareAssignmentMessages(
   if (!item || !worker) return null;
 
   const appUrl = getAppUrl();
-  const acceptUrl = acceptUrlFor(appUrl, itemId);
+  const acceptUrl = acceptUrlFor(appUrl, itemId, item.assignedAt);
   const serviceName = serviceLabel(item.service.name, item.category.name);
   const metricType = item.service.metricType as ServiceMetricType | null;
   // WhatsApp keeps the short plain message; email gets the branded template (2026-11-12).

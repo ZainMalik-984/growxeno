@@ -14,6 +14,7 @@ import { emitNotificationEvent } from "@/lib/notifications/service";
 import { notifyEveryoneOnItem } from "@/lib/order-updates/service";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { isAssignedToIdentity } from "./assignment";
+import { taskPath } from "./assignment-message";
 import { computeAssignmentCost } from "./rate";
 import { completionBlocker } from "./completion";
 import {
@@ -693,6 +694,8 @@ export async function assignOrderItemWorker(
     const reassigned = outsourcedWorkerId !== item.outsourcedWorkerId;
     const resetStatus = reassigned && item.status !== "DONE" && item.status !== "CANCELLED";
 
+    const assignedAt = reassigned && outsourcedWorkerId ? new Date() : null;
+
     await tx.orderItem.update({
       where: { id: itemId },
       data: {
@@ -701,7 +704,7 @@ export async function assignOrderItemWorker(
         assignedById: outsourcedWorkerId ? actor.user.id : null,
         workerCost: cost,
         workerCostCurrency: costCurrency,
-        ...(reassigned ? { assignedAt: outsourcedWorkerId ? new Date() : null } : {}),
+        ...(reassigned ? { assignedAt } : {}),
         ...(resetStatus ? { status: "PENDING" as const } : {}),
       },
     });
@@ -740,7 +743,7 @@ export async function assignOrderItemWorker(
             entityType: "Order",
             entityId: item.orderId,
             // Opens the task's popup with Accept (2026-11-11), like the emailed link.
-            actionUrl: `/orders?open=${itemId}`,
+            actionUrl: taskPath(itemId, assignedAt),
           },
         ],
         { orderId: item.orderId, orderItemId: itemId },
@@ -1338,6 +1341,7 @@ export async function reassignRemainder(
     });
 
     // 2. The new item: same work, starting where the old one stopped.
+    const newAssignedAt = new Date();
     const created = await tx.orderItem.create({
       data: {
         orderId: item.orderId,
@@ -1356,7 +1360,7 @@ export async function reassignRemainder(
         statsFetchedAt: item.statsFetchedAt,
         outsourcedWorkerId: input.outsourcedWorkerId,
         assignedById: actor.user.id,
-        assignedAt: new Date(),
+        assignedAt: newAssignedAt,
         workerCost: cost,
         workerCostCurrency: costCurrency,
         links: { create: item.links.map((link) => ({ url: link.url, normalizedUrl: link.normalizedUrl, domain: link.domain, path: link.path, label: link.label })) },
@@ -1415,7 +1419,7 @@ export async function reassignRemainder(
               : `You've been assigned "${name}" on order #${item.order.orderNumber}. Accept it to get started.`,
             entityType: "Order",
             entityId: item.orderId,
-            actionUrl: `/orders?open=${created.id}`,
+            actionUrl: taskPath(created.id, newAssignedAt),
           },
         ],
         { orderId: item.orderId, orderItemId: created.id },

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { acceptUrlFor, assignmentFigures, buildAssignmentMessage, whatsappUrl } from "@/lib/orders/assignment-message";
+import { acceptUrlFor, assignmentFigures, buildAssignmentMessage, taskLinkState, whatsappUrl } from "@/lib/orders/assignment-message";
 import { ResendEmailProvider, textToHtml } from "@/lib/notifications/providers/resend";
 
 const ACCEPT = "https://app.example.com/orders?open=item-1";
@@ -78,7 +78,7 @@ describe("whatsappUrl", () => {
 
 describe("acceptUrlFor", () => {
   it("links to the worker's Orders page with the task open", () => {
-    expect(acceptUrlFor("https://app.example.com/", "abc")).toBe("https://app.example.com/orders?open=abc");
+    expect(acceptUrlFor("https://app.example.com/", "abc", null)).toBe("https://app.example.com/orders?open=abc");
   });
 });
 
@@ -116,5 +116,25 @@ describe("ResendEmailProvider", () => {
 
   it("escapes HTML in the text", () => {
     expect(textToHtml("<b>&")).toContain("&lt;b&gt;&amp;");
+  });
+});
+
+describe("task links", () => {
+  const sent = new Date("2026-12-20T10:00:00Z");
+
+  it("names the assignment it was sent for", () => {
+    expect(acceptUrlFor("https://app.example.com", "item-1", sent)).toBe(`https://app.example.com/orders?open=item-1&a=${sent.getTime()}`);
+  });
+
+  it("opens a pending task only from its current assignment's link", () => {
+    const pending = { status: "PENDING", assignedAt: sent };
+    expect(taskLinkState(pending, sent.getTime())).toBe("open");
+    expect(taskLinkState(pending, sent.getTime() - 1)).toBe("expired");
+    expect(taskLinkState(pending, undefined)).toBe("open");
+  });
+
+  it("always opens an accepted task, and nothing that isn't theirs", () => {
+    expect(taskLinkState({ status: "PROCESSING", assignedAt: sent }, 1)).toBe("open");
+    expect(taskLinkState(null, sent.getTime())).toBe("unavailable");
   });
 });

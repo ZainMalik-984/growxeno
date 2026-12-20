@@ -71,7 +71,30 @@ export function whatsappUrl(number: string | null | undefined, text: string): st
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
+/**
+ * Where a task link points. `a` names the assignment it was sent for, so a link
+ * from before a rejection or reassignment can't be used to accept (2026-12-20).
+ */
+export function taskPath(itemId: string, assignedAt: Date | null): string {
+  return `/orders?open=${encodeURIComponent(itemId)}${assignedAt ? `&a=${assignedAt.getTime()}` : ""}`;
+}
+
 /** The task's accept link: the worker's Orders page with this task's popup open. */
-export function acceptUrlFor(appUrl: string, itemId: string): string {
-  return `${appUrl.replace(/\/$/, "")}/orders?open=${encodeURIComponent(itemId)}`;
+export function acceptUrlFor(appUrl: string, itemId: string, assignedAt: Date | null): string {
+  return `${appUrl.replace(/\/$/, "")}${taskPath(itemId, assignedAt)}`;
+}
+
+/**
+ * What a task link does for the worker who opened it. `task` is null when the
+ * item isn't theirs (rejected, unassigned, someone else's). An accepted task
+ * always opens; a pending one only from its current assignment's link. Links
+ * sent without `a` (before 2026-12-20) still open.
+ */
+export function taskLinkState(
+  task: { status: string; assignedAt: Date | null } | null,
+  linkAssignment: number | undefined,
+): "open" | "expired" | "unavailable" {
+  if (!task) return "unavailable";
+  if (task.status === "PENDING" && linkAssignment !== undefined && task.assignedAt?.getTime() !== linkAssignment) return "expired";
+  return "open";
 }

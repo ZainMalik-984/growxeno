@@ -38,6 +38,10 @@ import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { cn } from "@/lib/utils";
 import { canTransitionItem } from "@/lib/orders/state-machine";
 import { listWorkerTasks, type WorkerTask } from "@/lib/orders/worker-tasks";
+import { boardItemWhere } from "@/lib/orders/assignment";
+import { taskLinkState } from "@/lib/orders/assignment-message";
+import { prisma } from "@/lib/db/prisma";
+import { redirect } from "next/navigation";
 import { activeMembers, sharesForItems } from "@/lib/team/queries";
 import { WORKER_TASK_VIEW_LABELS, WORKER_TASK_VIEWS, type WorkerTaskView } from "@/lib/orders/worker-task-view";
 import { Search } from "lucide-react";
@@ -87,6 +91,8 @@ const searchParamsSchema = z.object({
   itemStatus: z.enum(["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"]).optional().catch(undefined),
   // A task opened from its accept link (2026-11-11): shows that task's popup.
   open: z.uuid().optional().catch(undefined),
+  // Which assignment that link was sent for (2026-12-20); see taskLinkState.
+  a: z.coerce.number().int().positive().optional().catch(undefined),
   // A task's updates opened from a notification (2026-11-11).
   updates: z.uuid().optional().catch(undefined),
 });
@@ -141,6 +147,17 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   // 2026-11-03: "for outsourced worker the order item is the order").
   const showTasks = !visibility.allItems;
 
+  // A task link opened by someone on the team goes to that task's order.
+  let linkState: "open" | "expired" | "unavailable" = "open";
+  if (params.open && !showTasks) {
+    const target = await prisma.orderItem.findFirst({
+      where: { AND: [{ id: params.open }, boardItemWhere(identity, canViewAll)] },
+      select: { orderId: true },
+    });
+    if (target) redirect(`/orders/${target.orderId}`);
+    linkState = "unavailable";
+  }
+
   // One round of queries in parallel (2026-11-16, page speed): the worker's tasks and the unread
   // badges no longer wait for the rest.
   const [result, customers, workers, outsourcedWorkers, services, categories, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult] = await Promise.all([
@@ -190,6 +207,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   if (!params.status && visibility.orderDetails) {
     tableRows.sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99));
   }
+
+  // A worker's link opens the popup only while it still stands for their task.
+  if (params.open && workerTasks) linkState = taskLinkState(workerTasks.focus, params.a);
+  const focusTask = linkState === "open" ? (workerTasks?.focus ?? null) : null;
 
   // Sorted and filtered by listWorkerTasks (2026-11-11): pending, then processing, then refill, oldest first.
   const taskRows: WorkerTaskRow[] = (workerTasks?.tasks ?? []).map((task) => toTaskRow(task, canChangeItemStatus, unreadByItem));
@@ -257,6 +278,14 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
         </div>
       </header>
 
+      {linkState === "open" ? null : (
+        <p role="status" className="mb-4 rounded-[10px] bg-amber-50 px-4 py-3 text-[13px] text-amber-900 ring-1 ring-inset ring-amber-200">
+          {linkState === "expired"
+            ? "This link is out of date. Open the newest message, or find the task in your list."
+            : "This task isn't available to you."}
+        </p>
+      )}
+
       {/* Room under the list on phones so the + button never covers the last card. */}
       <div className={cn(canCreate && "max-md:pb-20")}>
         {workerTasks ? (
@@ -275,7 +304,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               />
             </form>
             <Card className={cn(SURFACE, "overflow-hidden p-0 sm:p-0", PHONE_FLUSH)}>
-              {taskRows.length === 0 && !workerTasks.focus ? (
+              {taskRows.length === 0 && !focusTask ? (
                 <ListEmpty
                   icon={Inbox}
                   title={params.q ? "No tasks match your search" : params.task === "active" ? "Nothing to do right now" : "No tasks here"}
@@ -291,7 +320,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                   // without a refresh (2026-11-12): popups start from these props.
                   key={`${params.open ?? ""}|${params.updates ?? ""}`}
                   rows={taskRows}
-                  focus={workerTasks.focus ? toTaskRow(workerTasks.focus, canChangeItemStatus, unreadByItem) : null}
+                  focus={focusTask ? toTaskRow(focusTask, canChangeItemStatus, unreadByItem) : null}
                   openUpdatesId={params.updates ?? null}
                   team={team}
                 />

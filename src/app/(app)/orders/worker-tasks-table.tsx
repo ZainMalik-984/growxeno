@@ -207,6 +207,7 @@ export function WorkerTasksTable({
     if (focus) {
       const url = new URL(window.location.href);
       url.searchParams.delete("open");
+      url.searchParams.delete("a");
       router.replace(`${url.pathname}${url.search}`, { scroll: false });
     }
   };
