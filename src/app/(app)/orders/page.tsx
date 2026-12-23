@@ -59,7 +59,7 @@ export const metadata: Metadata = { title: "Orders" };
 const searchParamsSchema = z.object({
   q: z.string().trim().max(120).optional(),
   status: z
-    .enum(["PENDING", "ASSIGNED", "PROCESSING", "PARTIALLY_COMPLETED", "COMPLETED", "DELIVERED", "FINALIZED", "CANCELLED"])
+    .enum(["ACTIVE", "ALL", "PENDING", "ASSIGNED", "PROCESSING", "PARTIALLY_COMPLETED", "COMPLETED", "DELIVERED", "FINALIZED", "CANCELLED"])
     // An old bookmark with a retired status just shows every order.
     .optional()
     .catch(undefined),
@@ -111,6 +111,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const canViewAll = scope === "ALL";
   const orderScope: OrderScope = canViewAll ? { mode: "ALL" } : { mode: "ASSIGNED", ...identity };
   const isItemsMode = params.mode === "items";
+  // No status in the URL: the Active tab, unless searching, which looks through every status.
+  const statusView: StatusView = params.status ?? (params.q ? "ALL" : "ACTIVE");
   const seesSource = visibility.orderDetails && visibility.parties;
   const listFilters: OrderListFilters = {
     page: params.page,
@@ -120,7 +122,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     // filter nor count by them (2026-11-03) — that would reveal those items.
     // No status param = Active view: show only in-progress statuses by default.
     status: visibility.orderDetails
-      ? (params.status ?? ([...ACTIVE_STATUSES] as OrderStatus[]))
+      ? statusView === "ALL"
+        ? undefined
+        : statusView === "ACTIVE"
+          ? ([...ACTIVE_STATUSES] as OrderStatus[])
+          : statusView
       : undefined,
     source: visibility.orderDetails ? params.source : undefined,
     // Which Fiverr profile an order came in on is for admins and employees only (2026-11-15).
@@ -204,7 +210,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   // In the Active view (no status param), sort PENDING orders to the top.
   const STATUS_SORT_ORDER: Partial<Record<OrderStatus, number>> = { PENDING: 0, ASSIGNED: 1, PROCESSING: 2, PARTIALLY_COMPLETED: 3 };
-  if (!params.status && visibility.orderDetails) {
+  if (statusView === "ACTIVE" && visibility.orderDetails) {
     tableRows.sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99));
   }
 
@@ -354,7 +360,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
           </div>
         ) : (
           <div className="space-y-4">
-            {statusCounts ? <StatusTabs params={params} counts={statusCounts} /> : null}
+            {statusCounts ? <StatusTabs params={params} counts={statusCounts} view={statusView} /> : null}
 
             <OrderFilterBar
               initialSearch={params.q ?? ""}
@@ -454,15 +460,20 @@ const ALL_STATUS_TABS: ReadonlyArray<OrderStatus> = ["PENDING", "ASSIGNED", "PRO
  * Status views as tabs with live counts. "Active" (the default) groups
  * the in-progress statuses; each terminal status has its own tab.
  */
+type StatusView = OrderStatus | "ACTIVE" | "ALL";
+
 function StatusTabs({
   params,
   counts,
+  view,
 }: {
   params: Record<string, unknown>;
+  view: StatusView;
   counts: { total: number; byStatus: Partial<Record<OrderStatus, number>> };
 }) {
-  const selectedStatus = (params.status as OrderStatus | undefined) ?? null;
-  const isActivTab = selectedStatus === null || ACTIVE_STATUSES.includes(selectedStatus as OrderStatus);
+  const selectedStatus = view === "ACTIVE" || view === "ALL" ? null : view;
+  const isActivTab = view === "ACTIVE";
+  const searching = typeof params.q === "string" && params.q !== "";
   const activeCount = ACTIVE_STATUSES.reduce((sum, s) => sum + (counts.byStatus[s] ?? 0), 0);
   const pendingCount = counts.byStatus["PENDING"] ?? 0;
 
@@ -478,7 +489,7 @@ function StatusTabs({
         {/* Active tab — default view */}
         <li>
           <Link
-            href={statusHref(params, null)}
+            href={statusHref(params, searching ? "ACTIVE" : null)}
             aria-current={isActivTab ? "true" : undefined}
             className={cn(
               "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
@@ -501,6 +512,30 @@ function StatusTabs({
             </span>
           </Link>
         </li>
+
+        {/* Searching spans every status; this tab says so. */}
+        {searching ? (
+          <li>
+            <Link
+              href={statusHref(params, "ALL")}
+              aria-current={view === "ALL" ? "true" : undefined}
+              className={cn(
+                "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
+                view === "ALL" ? "border-indigo-600 text-zinc-900" : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
+              )}
+            >
+              All
+              <span
+                className={cn(
+                  "min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums",
+                  view === "ALL" ? "bg-indigo-600 text-white" : "bg-zinc-200/70 text-zinc-600",
+                )}
+              >
+                {counts.total}
+              </span>
+            </Link>
+          </li>
+        ) : null}
 
         {/* Terminal status tabs */}
         {terminalTabs.map((tab) => {
@@ -535,7 +570,7 @@ function StatusTabs({
   );
 }
 
-function statusHref(params: Record<string, unknown>, status: OrderStatus | null): string {
+function statusHref(params: Record<string, unknown>, status: StatusView | null): string {
   const url = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (key === "status" || key === "page" || key === "view" || value === undefined) continue;
