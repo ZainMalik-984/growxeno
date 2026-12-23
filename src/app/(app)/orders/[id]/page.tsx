@@ -256,6 +256,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
             fiverrAccounts={fiverrAccounts}
             canEdit={canEdit}
             canCreateCustomer={actor.permissions.has("customers.create")}
+            canOpenCustomer={actor.permissions.has("customers.view")}
             showPrice={visibility.prices}
             showParties={visibility.parties}
             showOrderDetails={visibility.orderDetails}

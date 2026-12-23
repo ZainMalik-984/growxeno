@@ -12,7 +12,7 @@ export type OrderSourceInfo =
       reference: string | null;
       orderDate: Date | null;
       notes: string | null;
-      customer: { name: string; email: string | null; phone: string | null } | null;
+      customer: { name: string; email: string | null; phone: string | null; whatsappNumber: string | null } | null;
     };
 
 export type OrderSourceFields = {
@@ -24,6 +24,7 @@ export type OrderSourceFields = {
   customerName: string | null;
   customerEmail: string | null;
   customerPhone: string | null;
+  customerWhatsapp: string | null;
 };
 
 /**
@@ -41,6 +42,6 @@ export function orderSourceInfo(order: OrderSourceFields, visibility: Pick<Order
     reference: order.externalReference,
     orderDate: order.orderDate,
     notes: order.notes,
-    customer: order.customerName ? { name: order.customerName, email: order.customerEmail, phone: order.customerPhone } : null,
+    customer: order.customerName ? { name: order.customerName, email: order.customerEmail, phone: order.customerPhone, whatsappNumber: order.customerWhatsapp } : null,
   };
 }

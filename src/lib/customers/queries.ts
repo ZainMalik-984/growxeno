@@ -20,6 +20,7 @@ export type CustomerListRow = {
   type: PartyType;
   email: string | null;
   phone: string | null;
+  whatsappNumber: string | null;
   orderCount: number;
   lastOrderAt: Date | null;
 };
@@ -67,6 +68,7 @@ export async function listCustomers(options: {
         type: true,
         email: true,
         phone: true,
+        whatsappNumber: true,
         _count: { select: { orders: true } },
         orders: { select: { orderDate: true }, orderBy: { orderDate: "desc" }, take: 1 },
       },

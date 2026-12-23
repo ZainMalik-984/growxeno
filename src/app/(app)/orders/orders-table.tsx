@@ -12,6 +12,7 @@ import { ItemUpdatesSheet } from "@/components/orders/item-updates";
 import { UnreadBadge } from "@/components/orders/unread-badge";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import { DeadlineCountdown, formatDeadlineDate } from "@/components/ui/deadline";
+import { CustomerContactLines } from "@/components/customers/customer-contact";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import type { OrderSourceInfo } from "@/lib/orders/source-info";
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-dot";
@@ -480,12 +481,7 @@ export function SourceChip({ source, orderNumber }: { source: OrderSourceInfo; o
               {source.customer ? (
                 <span className="block">
                   <span className="block font-medium text-zinc-900">{source.customer.name}</span>
-                  {source.customer.email ? (
-                    <a href={`mailto:${source.customer.email}`} className="block text-indigo-600 hover:underline">
-                      {source.customer.email}
-                    </a>
-                  ) : null}
-                  {source.customer.phone ? <span className="block text-zinc-600">{source.customer.phone}</span> : null}
+                  <CustomerContactLines customer={source.customer} className="mt-1 flex flex-col items-end" />
                 </span>
               ) : (
                 <span className="text-zinc-400">Not set</span>

@@ -3,6 +3,7 @@
 import { ClipboardList, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { CustomerContactButton } from "@/components/customers/customer-contact";
 import { Button } from "@/components/ui/button";
 import { DeadlineCountdown } from "@/components/ui/deadline";
 import { Card, CardHeader, PHONE_FLUSH } from "@/components/ui/card";
@@ -22,6 +23,7 @@ export function OrderDetailsCard({
   fiverrAccounts,
   canEdit,
   canCreateCustomer,
+  canOpenCustomer = false,
   showPrice,
   showParties,
   showOrderDetails,
@@ -32,6 +34,8 @@ export function OrderDetailsCard({
   fiverrAccounts: ReadonlyArray<{ id: string; name: string }>;
   canEdit: boolean;
   canCreateCustomer: boolean;
+  /** May open the full customer page (customers.view). */
+  canOpenCustomer?: boolean;
   showPrice: boolean;
   showParties: boolean;
   /**
@@ -83,7 +87,7 @@ export function OrderDetailsCard({
           <Row label="Reference">{order.externalReference || <Muted>—</Muted>}</Row>
           </>
           ) : null}
-          {showParties ? <Row label="Customer">{order.customer?.name ?? <Muted>Not linked</Muted>}</Row> : null}
+          {showParties ? <Row label="Customer">{order.customer ? <CustomerContactButton customer={order.customer} canOpenProfile={canOpenCustomer} /> : <Muted>Not linked</Muted>}</Row> : null}
           {showPrice ? (
             <Row label="Order price">
               <span className="tabular-nums">

@@ -100,6 +100,7 @@ export type OrderListRow = {
   /** Source details (2026-11-15), shown to admins and employees only (orderSourceInfo). */
   customerEmail: string | null;
   customerPhone: string | null;
+  customerWhatsapp: string | null;
   fiverrProfileName: string | null;
   externalReference: string | null;
   orderDate: Date | null;
@@ -289,7 +290,7 @@ export async function listOrders(
         externalReference: true,
         notes: true,
         fiverrAccount: { select: { name: true } },
-        customer: { select: { name: true, email: true, phone: true } },
+        customer: { select: { name: true, email: true, phone: true, whatsappNumber: true } },
         _count: { select: { items: true } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -369,6 +370,7 @@ export async function listOrders(
       customerName: order.customer?.name ?? null,
       customerEmail: order.customer?.email ?? null,
       customerPhone: order.customer?.phone ?? null,
+      customerWhatsapp: order.customer?.whatsappNumber ?? null,
       fiverrProfileName: order.fiverrAccount?.name ?? null,
       externalReference: order.externalReference,
       orderDate: order.orderDate,
@@ -482,7 +484,7 @@ export type OrderDetail = {
   /** Null when redacted for a worker (src/lib/orders/visibility.ts). */
   source: OrderSource | null;
   externalReference: string | null;
-  customer: { id: string; name: string } | null;
+  customer: { id: string; name: string; email: string | null; phone: string | null; whatsappNumber: string | null } | null;
   fiverrAccount: { id: string; name: string } | null;
   orderDate: Date;
   deadline: Date | null;
@@ -525,7 +527,7 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
       refunded: true,
       createdAt: true,
       updatedAt: true,
-      customer: { select: { id: true, name: true } },
+      customer: { select: { id: true, name: true, email: true, phone: true, whatsappNumber: true } },
       fiverrAccount: { select: { id: true, name: true } },
       createdBy: { select: { id: true, fullName: true } },
       items: {

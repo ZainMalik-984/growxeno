@@ -130,7 +130,7 @@ describe("Orders list", () => {
               reference: "WA-77",
               orderDate: new Date("2026-11-10T10:00:00Z"),
               notes: "Came in on WhatsApp",
-              customer: { name: "Said", email: "said@example.com", phone: null },
+              customer: { name: "Said", email: "said@example.com", phone: null, whatsappNumber: null },
             },
           }),
         ]}

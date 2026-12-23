@@ -12,6 +12,7 @@ const base: OrderSourceFields = {
   customerName: "Said",
   customerEmail: "said@example.com",
   customerPhone: "+92 300 0000000",
+  customerWhatsapp: "+92 311 1111111",
 };
 
 const team = orderVisibility(() => true);
@@ -28,7 +29,7 @@ describe("orderSourceInfo", () => {
       reference: "FO123",
       orderDate: base.orderDate,
       notes: "Rush",
-      customer: { name: "Said", email: "said@example.com", phone: "+92 300 0000000" },
+      customer: { name: "Said", email: "said@example.com", phone: "+92 300 0000000", whatsappNumber: "+92 311 1111111" },
     });
   });
 

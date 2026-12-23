@@ -18,7 +18,7 @@ const DEBOUNCE_MS = 300;
 /**
  * Order-form customer field (confirmed directly, 2026-09-27): type a name,
  * pick a match, or create one inline if none exists — never a separate page.
- * A customer has only a name and an optional email; other fields (type,
+ * A customer has a name, an optional email and an optional WhatsApp number; other fields (type,
  * buyer, phone, notes) stay available on the full `/customers/[id]` page for
  * later editing, but are not asked for here.
  *
@@ -51,6 +51,7 @@ export function CustomerPicker({
   const [creating, setCreating] = useState(false);
   const [createEmail, setCreateEmail] = useState("");
   const [createUsername, setCreateUsername] = useState("");
+  const [createWhatsapp, setCreateWhatsapp] = useState("");
   const [createError, setCreateError] = useState<string | undefined>();
   const containerRef = useRef<HTMLDivElement>(null);
   // Tracks the value the parent form has committed to — only updated by select() or clear().
@@ -130,6 +131,7 @@ export function CustomerPicker({
     setCreateError(undefined);
     setCreateEmail("");
     setCreateUsername("");
+    setCreateWhatsapp("");
     setShowCreate(true);
   };
 
@@ -138,7 +140,7 @@ export function CustomerPicker({
     if (!name) return;
     setCreating(true);
     setCreateError(undefined);
-    createCustomerAction({ name, type: "INDIVIDUAL", email: createEmail || undefined, username: createUsername.trim() || undefined }).then((result) => {
+    createCustomerAction({ name, type: "INDIVIDUAL", email: createEmail || undefined, username: createUsername.trim() || undefined, whatsappNumber: createWhatsapp.trim() || undefined }).then((result) => {
       setCreating(false);
       if (result.ok) {
         toast.success(result.message);
@@ -243,6 +245,9 @@ export function CustomerPicker({
             </Field>
             <Field label="Email" htmlFor="create-customer-email" hint="Optional.">
               <Input id="create-customer-email" type="email" value={createEmail} onChange={(event) => setCreateEmail(event.target.value)} />
+            </Field>
+            <Field label="WhatsApp" htmlFor="create-customer-whatsapp" hint="Optional.">
+              <Input id="create-customer-whatsapp" type="tel" inputMode="tel" value={createWhatsapp} placeholder="+92 300 1234567" onChange={(event) => setCreateWhatsapp(event.target.value)} />
             </Field>
             {createError ? (
               <p role="alert" className="text-[13px] text-red-600">

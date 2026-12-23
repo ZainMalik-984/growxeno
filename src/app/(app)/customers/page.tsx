@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SiWhatsapp } from "react-icons/si";
 import { z } from "zod";
 
 import { SearchFilter } from "@/components/filters/search-filter";
@@ -8,6 +9,7 @@ import { Breadcrumbs, EmptyState, PageHeader, Section } from "@/components/ui/pa
 import { Pagination } from "@/components/ui/pagination";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
+import { customerWhatsappUrl } from "@/lib/customers/whatsapp";
 import { CUSTOMERS_PAGE_SIZE, listCustomers, MAX_PAGE_SIZE } from "@/lib/customers/queries";
 import { parseQuery } from "@/lib/validation/url-params";
 
@@ -87,6 +89,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                     <TH>Type</TH>
                     <TH>Email</TH>
                     <TH>Phone</TH>
+                    <TH>WhatsApp</TH>
                     <TH className="text-right">Orders</TH>
                     <TH>Last order</TH>
                   </TR>
@@ -108,6 +111,22 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                       </TD>
                       <TD className="text-ink-muted">
                         {customer.phone ?? <span className="text-ink-faint">—</span>}
+                      </TD>
+                      <TD className="text-ink-muted">
+                        {customerWhatsappUrl(customer.whatsappNumber) ? (
+                          <a
+                            href={customerWhatsappUrl(customer.whatsappNumber) ?? undefined}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="inline-flex items-center gap-1.5 hover:text-emerald-700 hover:underline"
+                          >
+                            <SiWhatsapp aria-hidden="true" className="size-3.5 text-[#25D366]" />
+                            {customer.whatsappNumber}
+                            <span className="sr-only">(opens WhatsApp)</span>
+                          </a>
+                        ) : (
+                          <span className="text-ink-faint">—</span>
+                        )}
                       </TD>
                       <TD className="text-right tabular-nums">
                         {customer.orderCount > 0 ? (
