@@ -16,7 +16,8 @@ import { GrowXenoLoader } from "@/components/brand/grow-xeno-loader";
 /**
  * An item's public YouTube stats (owner request, 2026-11-10): the latest
  * numbers, how much each has moved since the first reading, a Refresh button
- * anyone who can see the item may use, the full reading history, and — for
+ * anyone who can see the item may use, the full reading history (with each
+ * row's change from the one before it), and — for
  * watch hours, which YouTube keeps private — a link to the channel's Studio
  * analytics.
  */
@@ -53,6 +54,20 @@ function ago(date: Date, now: number | null): string {
 
 function signed(n: number): string {
   return `${n > 0 ? "+" : n < 0 ? "−" : "±"}${numberFormat.format(Math.abs(n))}`;
+}
+
+/**
+ * How far a stat moved since the reading before `index` (the nearest earlier
+ * reading that has a value), or null for the first reading.
+ */
+function changeFromPrevious(readings: ItemStatsReading[], index: number, key: StatKey): number | null {
+  const value = readings[index]?.[key] ?? null;
+  if (value === null) return null;
+  for (let i = index - 1; i >= 0; i--) {
+    const earlier = readings[i]?.[key] ?? null;
+    if (earlier !== null) return value - earlier;
+  }
+  return null;
 }
 
 function triggerLabel(reading: ItemStatsReading): string {
@@ -175,7 +190,7 @@ export function ItemStatsPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
-                  {[...readings].reverse().map((reading) => (
+                  {readings.map((reading, index) => ({ reading, index })).reverse().map(({ reading, index }) => (
                     <tr key={reading.id} className={reading.trigger === "INITIAL" ? "bg-indigo-50/40" : undefined}>
                       <td className="whitespace-nowrap px-3 py-1.5 text-zinc-600">
                         <span className="font-medium text-zinc-800">{pktDate.format(reading.takenAt)}</span>
@@ -183,13 +198,13 @@ export function ItemStatsPanel({
                       </td>
                       {keys.map((key) => {
                         const value = reading[key];
-                        const start = first?.[key] ?? null;
-                        const change = value !== null && start !== null && reading !== first ? value - start : null;
+                        // What changed since the reading before this one, not since the start (owner request, 2026-12-24).
+                        const change = value !== null ? changeFromPrevious(readings, index, key) : null;
                         return (
                           <td key={key} className="whitespace-nowrap px-3 py-1.5 text-right tabular-nums text-zinc-900">
                             {value !== null ? numberFormat.format(value) : "—"}
-                            {change !== null && change !== 0 ? (
-                              <span className={cn("ml-1", change > 0 ? "text-emerald-700" : "text-red-600")}>({signed(change)})</span>
+                            {change !== null ? (
+                              <span className={cn("ml-1", change > 0 ? "text-emerald-700" : change < 0 ? "font-semibold text-red-500" : "text-red-700")}>({change === 0 ? "0" : signed(change)})</span>
                             ) : null}
                           </td>
                         );
