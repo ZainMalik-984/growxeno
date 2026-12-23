@@ -51,6 +51,7 @@ import { itemLinkParts } from "@/lib/youtube/link-parts";
 import { ItemLinkLine } from "./item-link-line";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { ConfirmDoneDialog } from "@/components/orders/confirm-done-dialog";
 import { EmptyState } from "@/components/ui/page";
 import { StatusBadge } from "@/components/ui/status-dot";
 import { CURRENCIES } from "@/lib/finance/money";
@@ -236,7 +237,7 @@ export function OrderItemsPanel({
   // Reject from the menu (2026-11-15).
   const [rejectItem, setRejectItem] = useState<OrderItemRow | null>(null);
   const [reassignItem, setReassignItem] = useState<OrderItemRow | null>(null);
-  const [confirmDoneItem, setConfirmDoneItem] = useState<OrderItemRow | null>(null);
+  const [confirmDoneItem, setConfirmDoneItem] = useState<{ item: OrderItemRow; asWorker: boolean } | null>(null);
 
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const selectedService = serviceById.get(form.serviceId) ?? null;
@@ -613,11 +614,12 @@ export function OrderItemsPanel({
                             disabled={pending || (status === "DONE" && doneBlocker !== null)}
                             title={status === "DONE" && doneBlocker ? doneBlocker : undefined}
                             onClick={() => {
-                              if (status === "DONE" && !asAssignedWorkerOnly) {
+                              if (status === "DONE" && item.service.metricType) {
                                 const start = Math.max(0, item.startingCount ?? 0);
                                 const required = Math.max(0, (item.targetCount ?? 0) - start);
                                 const pct = required > 0 ? Math.min(100, Math.round((Math.max(0, (item.currentCount ?? start) - start) / required) * 100)) : 100;
-                                if (item.service.metricType && pct < 100) { setConfirmDoneItem(item); return; }
+                                // The team is asked only when short of the target; the worker always, to add a screenshot.
+                                if (asAssignedWorkerOnly || pct < 100) { setConfirmDoneItem({ item, asWorker: asAssignedWorkerOnly }); return; }
                               }
                               changeStatus(item.id, status);
                             }}
@@ -643,30 +645,17 @@ export function OrderItemsPanel({
         </>
       )}
 
-      {confirmDoneItem && (() => {
-        const start = Math.max(0, confirmDoneItem.startingCount ?? 0);
-        const required = Math.max(0, (confirmDoneItem.targetCount ?? 0) - start);
-        const pct = required > 0 ? Math.min(100, Math.round((Math.max(0, (confirmDoneItem.currentCount ?? start) - start) / required) * 100)) : 0;
-        return (
-          <Modal open onClose={() => setConfirmDoneItem(null)} labelledBy="confirm-done-panel-title" className="m-auto w-full max-w-sm rounded-[14px] border border-zinc-200/80 bg-white shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-zinc-950/30 backdrop:backdrop-blur-[2px]">
-            <div className="px-5 py-4 border-b border-zinc-100">
-              <h2 id="confirm-done-panel-title" className="text-sm font-semibold text-zinc-900">Progress is incomplete</h2>
-              <p className="mt-1 text-sm text-zinc-500">
-                This item is at <span className="font-medium text-zinc-700">{pct}%</span>. Marking it done will record the full target as delivered and close the item.
-              </p>
-            </div>
-            <div className="flex justify-end gap-2 px-5 py-4">
-              <button className="rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-600 hover:bg-zinc-100" onClick={() => setConfirmDoneItem(null)}>Cancel</button>
-              <button
-                className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
-                onClick={() => { changeStatus(confirmDoneItem.id, "DONE", true); setConfirmDoneItem(null); }}
-              >
-                Mark done
-              </button>
-            </div>
-          </Modal>
-        );
-      })()}
+      {confirmDoneItem ? (
+        <ConfirmDoneDialog
+          itemId={confirmDoneItem.item.id}
+          asWorker={confirmDoneItem.asWorker}
+          metricLabel={confirmDoneItem.item.service.metricType ? SERVICE_METRIC_TYPE_LABELS[confirmDoneItem.item.service.metricType].toLowerCase() : null}
+          currentCount={confirmDoneItem.item.currentCount}
+          targetCount={confirmDoneItem.item.targetCount}
+          progressPercent={doneProgressPercent(confirmDoneItem.item)}
+          onClose={() => setConfirmDoneItem(null)}
+        />
+      ) : null}
 
       <Modal open={dialogItemId !== null} onClose={closeDialog} labelledBy="order-item-dialog-title" className={MODAL_SHELL}>
         <div className="flex items-start gap-3 border-b border-zinc-100 px-6 py-5">
@@ -1666,4 +1655,12 @@ function PaidBadge() {
       Paid
     </span>
   );
+}
+
+
+/** Whole percent delivered since the item started; 100 when nothing is required. */
+function doneProgressPercent(item: { startingCount: number | null; currentCount: number | null; targetCount: number | null }): number {
+  const start = Math.max(0, item.startingCount ?? 0);
+  const required = Math.max(0, (item.targetCount ?? 0) - start);
+  return required > 0 ? Math.min(100, Math.round((Math.max(0, (item.currentCount ?? start) - start) / required) * 100)) : 100;
 }

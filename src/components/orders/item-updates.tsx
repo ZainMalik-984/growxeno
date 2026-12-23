@@ -536,7 +536,7 @@ function Composer({ thread, onPosted }: { thread: ItemUpdatesThread; onPosted: (
  * four phone screenshots fit in one request. The server checks and
  * re-compresses whatever arrives. Falls back to the original file.
  */
-async function shrinkImage(file: File): Promise<File> {
+export async function shrinkImage(file: File): Promise<File> {
   if (typeof createImageBitmap !== "function" || typeof document === "undefined") return file;
   try {
     const bitmap = await createImageBitmap(file);

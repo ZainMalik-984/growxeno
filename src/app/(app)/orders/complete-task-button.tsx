@@ -10,6 +10,7 @@ import { changeOrderItemStatusAction } from "@/lib/orders/actions";
 import { refreshOrderItemStatsAction } from "@/lib/youtube/actions";
 import { cn } from "@/lib/utils";
 import { GrowXenoLoader } from "@/components/brand/grow-xeno-loader";
+import { ConfirmDoneDialog } from "@/components/orders/confirm-done-dialog";
 
 /**
  * Marks one of the signed-in worker's own tasks done from the Orders page
@@ -21,17 +22,21 @@ export function CompleteTaskButton({
   itemId,
   refill = false,
   blocker = null,
+  metric = null,
   className,
 }: {
   itemId: string;
   refill?: boolean;
   /** YouTube doesn't show the target yet (2026-11-12): Complete is off, with a button to read YouTube again. */
   blocker?: string | null;
+  /** A counted task (subscribers, watch hours…): Complete opens the confirm dialog with an optional screenshot (2026-12-23). */
+  metric?: { label: string; startingCount: number | null; currentCount: number | null; targetCount: number | null; progressPercent: number } | null;
   className?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   // The confirm step quietly goes back after a few seconds.
   useEffect(() => {
@@ -81,6 +86,33 @@ export function CompleteTaskButton({
           {blocker}
         </span>
       </span>
+    );
+  }
+
+  if (metric) {
+    return (
+      <>
+        <Button
+          variant="secondary"
+          size="sm"
+          className={cn("rounded-[8px] border-emerald-200 text-emerald-800 hover:bg-emerald-50", className)}
+          onClick={() => setDialogOpen(true)}
+        >
+          <CheckCheck aria-hidden="true" />
+          {refill ? "Refill done" : "Complete"}
+        </Button>
+        {dialogOpen ? (
+          <ConfirmDoneDialog
+            itemId={itemId}
+            asWorker
+            metricLabel={metric.label}
+            currentCount={metric.currentCount}
+            targetCount={metric.targetCount}
+            progressPercent={metric.progressPercent}
+            onClose={() => setDialogOpen(false)}
+          />
+        ) : null}
+      </>
     );
   }
 

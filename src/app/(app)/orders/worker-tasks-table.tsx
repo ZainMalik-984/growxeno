@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import { refreshOrderItemStatsAction } from "@/lib/youtube/actions";
 import { AcceptItemsButton } from "./accept-items-button";
 import { CompleteTaskButton } from "./complete-task-button";
+import { ConfirmDoneDialog } from "@/components/orders/confirm-done-dialog";
 import { RejectTaskButton, RejectTaskDialog } from "./reject-task-button";
 import {
   AskScreenshotsDialog,
@@ -665,8 +666,26 @@ function Elapsed({
   );
 }
 
-/** The confirm step for Complete / Refill done from the menu. */
+/** The confirm step for Complete / Refill done from the menu. A counted task gets the dialog with an optional screenshot (2026-12-23). */
 function CompleteTaskDialog({ task, onClose }: { task: WorkerTaskRow; onClose: () => void }) {
+  const metric = completeMetric(task);
+  if (metric) {
+    return (
+      <ConfirmDoneDialog
+        itemId={task.id}
+        asWorker
+        metricLabel={metric.label}
+        currentCount={metric.currentCount}
+        targetCount={metric.targetCount}
+        progressPercent={metric.progressPercent}
+        onClose={onClose}
+      />
+    );
+  }
+  return <PlainCompleteDialog task={task} onClose={onClose} />;
+}
+
+function PlainCompleteDialog({ task, onClose }: { task: WorkerTaskRow; onClose: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -860,7 +879,7 @@ function TaskSummary({ task, onClose, onShowAll }: { task: WorkerTaskRow; onClos
         <div className="flex items-center gap-2">
           {task.canAccept ? <RejectTaskButton itemId={task.id} serviceName={task.serviceName} /> : null}
           {task.canAccept ? <AcceptItemsButton itemIds={[task.id]} size="md" /> : null}
-          {task.canComplete ? <CompleteTaskButton itemId={task.id} refill={task.isRefill} blocker={task.completeBlocker} /> : null}
+          {task.canComplete ? <CompleteTaskButton itemId={task.id} refill={task.isRefill} blocker={task.completeBlocker} metric={completeMetric(task)} /> : null}
           {!task.canAccept && !task.canComplete ? <span className="text-xs text-zinc-500">{task.statusLabel}</span> : null}
         </div>
       </div>
@@ -977,7 +996,7 @@ function TaskDetails({
           ) : (
             <>
               {tidy.length > 0 ? <ActionMenu label={`More actions for ${task.serviceName}`} items={tidy} buttonClassName="size-9 ring-1 ring-inset ring-zinc-200" /> : null}
-              {task.canComplete ? <CompleteTaskButton itemId={task.id} refill={task.isRefill} blocker={task.completeBlocker} className="h-9" /> : null}
+              {task.canComplete ? <CompleteTaskButton itemId={task.id} refill={task.isRefill} blocker={task.completeBlocker} metric={completeMetric(task)} className="h-9" /> : null}
             </>
           )}
         </div>
@@ -1007,4 +1026,20 @@ function Fact({ icon: Icon, label, children }: { icon: typeof Link2; label: stri
       <div className="text-zinc-800">{children}</div>
     </div>
   );
+}
+
+
+/** What the Complete dialog needs for a counted task; null for tasks without a count. */
+function completeMetric(task: WorkerTaskRow) {
+  if (!task.metricLabel || task.targetCount === null) return null;
+  const start = Math.max(0, task.startingCount ?? 0);
+  const required = Math.max(0, task.targetCount - start);
+  const delivered = Math.max(0, (task.currentCount ?? start) - start);
+  return {
+    label: task.metricLabel,
+    startingCount: task.startingCount,
+    currentCount: task.currentCount,
+    targetCount: task.targetCount,
+    progressPercent: required > 0 ? Math.min(100, Math.round((delivered / required) * 100)) : 100,
+  };
 }
