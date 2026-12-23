@@ -35,9 +35,9 @@ import {
   type ItemErrors,
   type ItemFieldKey,
   itemFieldId,
-  OrderItemEditor,
   validateItem,
 } from "./order-item-editor";
+import { OrderItemsPicker } from "./order-items-picker";
 import { GrowXenoLoader } from "@/components/brand/grow-xeno-loader";
 
 // Owner-directed simplification (confirmed directly, 2026-09-27: "currently
@@ -148,10 +148,10 @@ export function CreateOrderForm({
   const [notes, setNotes] = useState("");
 
   // Items (2026-11-03: several can be entered before the order is created).
-  // One blank item shows by default; left blank, it means "no item yet"
+  // None until a service is ticked; no items at all means "no item yet"
   // (confirmed directly, 2026-10-09: creation should have "no much hurdles").
   const keySeq = useRef(1);
-  const [items, setItems] = useState<DraftItem[]>(() => [blankItem("i0")]);
+  const [items, setItems] = useState<DraftItem[]>([]);
   const [itemErrors, setItemErrors] = useState<Record<string, ItemErrors>>({});
   // Links the YouTube look-up rejected, per item (2026-11-12): these block creating.
   const [linkProblems, setLinkProblems] = useState<Record<string, string>>({});
@@ -196,28 +196,42 @@ export function CreateOrderForm({
     }
   };
 
-  const addItem = () => {
+  /**
+   * Ticking a service adds an item for it; unticking removes the items it has.
+   * A new item starts with the link of the last item in the same category,
+   * since it is usually the same client channel.
+   */
+  const toggleService = (serviceId: string) => {
+    if (items.some((item) => item.serviceId === serviceId)) {
+      const gone = new Set(items.filter((item) => item.serviceId === serviceId).map((item) => item.key));
+      setItems((current) => current.filter((item) => !gone.has(item.key)));
+      setItemErrors((current) => {
+        const next = { ...current };
+        for (const key of gone) delete next[key];
+        return next;
+      });
+      return;
+    }
+    const category = services.find((s) => s.id === serviceId)?.categoryName;
+    const sameCategory = [...items].reverse().find((item) => item.channelLink.trim() && services.find((s) => s.id === item.serviceId)?.categoryName === category);
     const key = newKey();
-    setItems((current) => [...current, blankItem(key)]);
-    focusAfterRender.current = itemFieldId(key, "service");
+    setItems((current) => [...current, { ...blankItem(key), serviceId, channelLink: sameCategory?.channelLink ?? "" }]);
+    focusAfterRender.current = itemFieldId(key, "channelLink");
   };
 
-  /** Copies the link and counts into a new item right below; only the service is left to choose. */
+  /** Another item of the same service, e.g. for a second channel. */
   const duplicateItem = (original: DraftItem) => {
     const key = newKey();
     setItems((current) => {
       const at = current.findIndex((item) => item.key === original.key);
-      const copy: DraftItem = { ...original, key, serviceId: "", workerId: "", workerCost: null, workerCostCurrency: null };
+      const copy: DraftItem = { ...blankItem(key), serviceId: original.serviceId };
       return [...current.slice(0, at + 1), copy, ...current.slice(at + 1)];
     });
-    focusAfterRender.current = itemFieldId(key, "service");
+    focusAfterRender.current = itemFieldId(key, "channelLink");
   };
 
   const removeItem = (key: string) => {
-    setItems((current) => {
-      const rest = current.filter((item) => item.key !== key);
-      return rest.length > 0 ? rest : [blankItem(newKey())];
-    });
+    setItems((current) => current.filter((item) => item.key !== key));
     setItemErrors((current) => {
       const next = { ...current };
       delete next[key];
@@ -363,14 +377,14 @@ export function CreateOrderForm({
         <CreatedOrderNotify deliveries={created.deliveries} onDone={() => router.push(`/orders/${created.orderId}`)} />
       ) : null}
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-6">
-        <fieldset disabled={busy} className="min-w-0 space-y-5 max-sm:space-y-3">
+        <fieldset disabled={busy} className="min-w-0 space-y-4 max-sm:space-y-3">
           {/* ── A. Order details (primary) ─────────────────────────────── */}
           {/* Phones: full-width bands with no boxes inside boxes (2026-11-12). */}
           {/* Compact (2026-11-18, owner request): source, account and reference on one row; hints only where they matter. */}
-          <Card className={cn("border-zinc-200/80 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)] sm:p-6", PHONE_SECTION)}>
+          <Card className={cn("border-zinc-200/80 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)] sm:p-5", PHONE_SECTION)}>
             <CardHeader icon={ClipboardList} tone="indigo" title="Order details" />
 
-            <div className="-mt-2 grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="-mt-2 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
               <div className="min-w-0 space-y-1.5">
                 <p id="order-source-label" className="text-[13px] font-medium text-zinc-800">
                   Source
@@ -536,47 +550,31 @@ export function CreateOrderForm({
           </Card>
 
           {/* ── B. Items (optional, secondary) ─────────────────────────── */}
-          <Card className={cn("border-zinc-200/80 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-6", PHONE_SECTION)}>
+          <Card className={cn("border-zinc-200/80 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-5", PHONE_SECTION)}>
             <CardHeader
               icon={PackagePlus}
               tone="emerald"
               title="Items"
-              description="Add now or later. Duplicate one to reuse its link."
+              description="Pick a category, then tick the services."
               actions={
                 <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[11px] font-medium text-zinc-500 ring-1 ring-inset ring-zinc-200">
-                  Optional
+                  {addedItems.length > 0 ? `${addedItems.length} selected` : "Optional"}
                 </span>
               }
             />
 
-            <ol className="space-y-3 max-sm:space-y-0 max-sm:divide-y max-sm:divide-zinc-200 max-sm:border-y max-sm:border-zinc-200">
-              {items.map((item, index) => (
-                <li key={item.key}>
-                  <OrderItemEditor
-                    item={item}
-                    index={index}
-                    total={items.length}
-                    services={services}
-                    errors={itemErrors[item.key] ?? {}}
-                    onChange={updateItem}
-                    onDuplicate={() => duplicateItem(item)}
-                    onRemove={() => removeItem(item.key)}
-                    onLinkProblem={(problem) => setLinkProblem(item.key, problem)}
-                    workers={workers}
-                    deadlineSet={Boolean(deadline)}
-                  />
-                </li>
-              ))}
-            </ol>
-
-            <button
-              type="button"
-              onClick={addItem}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-[10px] border border-dashed max-sm:mt-4 border-zinc-300 px-3 py-2.5 text-[13px] font-medium text-zinc-600 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
-            >
-              <Plus aria-hidden="true" className="size-4" />
-              Add another item
-            </button>
+            <OrderItemsPicker
+              items={items}
+              services={services}
+              errors={itemErrors}
+              workers={workers}
+              deadlineSet={Boolean(deadline)}
+              onToggleService={toggleService}
+              onDuplicate={duplicateItem}
+              onChange={updateItem}
+              onRemove={removeItem}
+              onLinkProblem={setLinkProblem}
+            />
           </Card>
         </fieldset>
 
