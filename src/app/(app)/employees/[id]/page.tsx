@@ -27,8 +27,8 @@ import { isUuid } from "@/lib/validation/url-params";
 
 export const metadata: Metadata = { title: "Employee profile" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
-const dayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
+const dayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Karachi" });
 
 /**
  * Employee Profile (specification Section 45; redesigned 2026-11-04).
@@ -221,7 +221,7 @@ export default async function EmployeeProfilePage({ params }: PageProps<"/employ
               activity={profile.activity.map((entry) => ({
                 id: entry.id,
                 summary: entry.summary,
-                when: `${dateFormat.format(entry.createdAt)} UTC`,
+                when: `${dateFormat.format(entry.createdAt)} PKT`,
               }))}
               assignments={output.recentAssignments.map((item) => ({
                 id: item.itemId,
@@ -231,7 +231,7 @@ export default async function EmployeeProfilePage({ params }: PageProps<"/employ
                 workerName: item.workerName,
                 statusLabel: ORDER_ITEM_STATUS_LABELS[item.status],
                 statusTone: ITEM_STATUS_TONE[item.status],
-                when: item.assignedAt ? `${dateFormat.format(item.assignedAt)} UTC` : null,
+                when: item.assignedAt ? `${dateFormat.format(item.assignedAt)} PKT` : null,
               }))}
             />
           </Card>
@@ -257,7 +257,7 @@ export default async function EmployeeProfilePage({ params }: PageProps<"/employ
                 <Detail label="Commission" value={profile.commissionPercent !== null ? `${profile.commissionPercent}%` : null} empty="Not set" />
               ) : null}
               <Detail label="Member since" value={dayFormat.format(profile.createdAt)} />
-              <Detail label="Last sign-in" value={profile.lastLoginAt ? `${dateFormat.format(profile.lastLoginAt)} UTC` : null} empty="Never" />
+              <Detail label="Last sign-in" value={profile.lastLoginAt ? `${dateFormat.format(profile.lastLoginAt)} PKT` : null} empty="Never" />
             </dl>
           </Card>
 

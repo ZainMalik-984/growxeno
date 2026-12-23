@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { authorizeAction } from "@/lib/auth/authorize";
+import { parseInstant } from "@/lib/time/pkt";
 import { canChangeWholeOrderStatus } from "./visibility";
 import {
   acceptItemDelivery,
@@ -44,14 +45,14 @@ const orderSourceSchema = z.enum(["FIVERR", "EXTERNAL"]);
  * silently became `Invalid Date` instead of a caught validation error
  * (found 2026-10-09 during the order-creation simplification pass).
  * Accepts the empty/absent case (still optional) and anything
- * `Date.parse` can read, including `datetime-local`'s "no seconds, no
- * timezone" format.
+ * `parseInstant` can read, including `datetime-local`'s "no seconds, no
+ * timezone" format, which means Pakistan time.
  */
 const deadlineSchema = z
   .string()
   .nullable()
   .optional()
-  .refine((value) => !value || !Number.isNaN(Date.parse(value)), "Enter a valid deadline.");
+  .refine((value) => !value || parseInstant(value) !== null, "Enter a valid deadline.");
 
 /**
  * Cross-field: a Fiverr-sourced order needs one of your Fiverr accounts
@@ -87,8 +88,8 @@ const orderInputSchema = z.object({
     .string()
     .nullable()
     .optional()
-    .refine((value) => !value || !Number.isNaN(Date.parse(value)), "Enter a valid order date.")
-    .refine((value) => !value || Date.parse(value) <= Date.now() + 60 * 60 * 1000, "The order date can't be in the future."),
+    .refine((value) => !value || parseInstant(value) !== null, "Enter a valid order date.")
+    .refine((value) => !value || (parseInstant(value)?.getTime() ?? 0) <= Date.now() + 60 * 60 * 1000, "The order date can't be in the future."),
   notes: z.string().trim().max(4000).optional(),
   currency: z.string().trim().length(3).optional(),
   // The whole order's price (owner-directed redesign, confirmed directly
@@ -239,7 +240,7 @@ export async function setOrderItemDeadlineAction(input: unknown): Promise<Action
   const result = await setOrderItemDeadline(
     auth.actor,
     parsed.data.itemId,
-    parsed.data.deadline ? new Date(parsed.data.deadline) : null,
+    parsed.data.deadline ? parseInstant(parsed.data.deadline) : null,
   );
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, message: result.data.overridden ? "Item deadline updated." : "Item deadline set back to automatic." };

@@ -13,6 +13,7 @@ import { addOrderItemAction, assignOrderItemWorkerAction, createOrderAction } fr
 import type { AssignmentMessageOutcome } from "@/lib/orders/assignment-notify";
 import { CreatedOrderNotify } from "./created-order-notify";
 import type { ServicePickerRow } from "@/lib/services/queries";
+import { nowPktInputValue, parseInstant, pktInputToIso, PKT_TIME_ZONE } from "@/lib/time/pkt";
 import { cn } from "@/lib/utils";
 import { CustomerPicker, type SelectedCustomer } from "../customer-picker";
 import {
@@ -104,9 +105,9 @@ function rememberFiverrAccount(id: string) {
 }
 
 function formatDeadline(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const date = parseInstant(value);
+  if (!date) return value;
+  return date.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: PKT_TIME_ZONE });
 }
 
 export function CreateOrderForm({
@@ -232,7 +233,7 @@ export function CreateOrderForm({
     if (totalAmount.trim() && !MONEY.test(totalAmount.trim())) {
       next.totalAmount = "Enter an amount like 120 or 120.50.";
     }
-    if (deadline && Number.isNaN(Date.parse(deadline))) {
+    if (deadline && !pktInputToIso(deadline)) {
       next.deadline = "Enter a valid deadline.";
     } else if (!deadline && items.some((item) => item.serviceId && item.workerId)) {
       next.deadline = "Set a deadline to assign workers.";
@@ -277,8 +278,8 @@ export function CreateOrderForm({
           customerId: customer?.id ?? null,
           fiverrAccountId: source === "FIVERR" ? fiverrAccountId || null : null,
           totalAmount: totalAmount.trim() || undefined,
-          deadline: deadline || null,
-          orderedAt: orderedAt ? new Date(`${orderedAt}:00Z`).toISOString() : undefined,
+          deadline: deadline ? pktInputToIso(deadline) : null,
+          orderedAt: orderedAt ? (pktInputToIso(orderedAt) ?? undefined) : undefined,
           notes: notes.trim() || undefined,
         });
         if (!result.ok) {
@@ -504,7 +505,7 @@ export function CreateOrderForm({
                   className={FIELD_CLASS}
                   type="datetime-local"
                   value={orderedAt}
-                  max={new Date().toISOString().slice(0, 16)}
+                  max={nowPktInputValue()}
                   onChange={(event) => setOrderedAt(event.target.value)}
                   aria-label="Order date (leave empty for now)"
                 />

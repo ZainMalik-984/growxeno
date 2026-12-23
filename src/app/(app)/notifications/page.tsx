@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Notifications" };
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "short",
-  timeZone: "UTC",
+  timeZone: "Asia/Karachi",
 });
 
 /**
@@ -50,7 +50,7 @@ export default async function NotificationsPage() {
               message: n.message,
               isRead: n.isRead,
               actionUrl: n.actionUrl,
-              createdAtLabel: `${dateFormat.format(n.createdAt)} UTC`,
+              createdAtLabel: `${dateFormat.format(n.createdAt)} PKT`,
             }))}
           />
         )}

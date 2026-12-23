@@ -36,7 +36,7 @@ const METRIC_STAT: Partial<Record<ServiceMetricType, StatKey>> = {
 };
 
 const numberFormat = new Intl.NumberFormat("en-US");
-const dateTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const dateTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 // History is one row per Pakistan day (2026-11-13), so it's shown in Pakistan time.
 const pktDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" });

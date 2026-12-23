@@ -24,6 +24,7 @@ import { DailyStatForm, EditDailyStatButton } from "./daily-stat-form";
 import { DeleteDailyStatButton } from "./daily-stat-delete-button";
 import { DASHBOARD_PATH } from "@/lib/routing/hosts";
 import { parseQuery } from "@/lib/validation/url-params";
+import { pktDateKey } from "@/lib/time/pkt";
 
 export const metadata: Metadata = { title: "Daily Statistics" };
 
@@ -53,7 +54,7 @@ export default async function DailyStatsPage({ searchParams }: PageProps<"/daily
   const canExport = actor.permissions.has("daily_stats.export");
   const canViewAll = scope === "ALL";
 
-  const bulkDate = params.bulkDate ? new Date(`${params.bulkDate}T00:00:00.000Z`) : new Date(new Date().toISOString().slice(0, 10) + "T00:00:00.000Z");
+  const bulkDate = params.bulkDate ? new Date(`${params.bulkDate}T00:00:00.000Z`) : new Date(pktDateKey() + "T00:00:00.000Z");
 
   const [result, users, rangeTotals, userTotals, bulkExisting] = await Promise.all([
     listDailyStats(

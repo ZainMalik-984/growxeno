@@ -37,7 +37,9 @@ import { isUuid } from "@/lib/validation/url-params";
 
 export const metadata: Metadata = { title: "Order" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+// An expense has a date, not a time: show the day as stored.
+const expenseDayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
 export default async function OrderDetailPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const actor = await requirePermission("orders.view");
@@ -158,7 +160,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
             ) : null}
             <Dot />
             <span>
-              Created {dateFormat.format(order.orderDate)} UTC{order.createdBy ? ` by ${order.createdBy.fullName}` : ""}
+              Created {dateFormat.format(order.orderDate)} PKT{order.createdBy ? ` by ${order.createdBy.fullName}` : ""}
             </span>
             {totalItemCount > 0 ? (
               <>
@@ -280,17 +282,17 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
                   items={[
                     { label: "Status", value: <StatusDot tone={ORDER_STATUS_TONE[order.status]} label={ORDER_STATUS_LABELS[order.status]} /> },
                     ...(visibility.prices ? [{ label: "Total amount", value: `${order.totalAmount} ${order.currency}` }] : []),
-                    { label: "Order date", value: `${dateFormat.format(order.orderDate)} UTC` },
+                    { label: "Order date", value: `${dateFormat.format(order.orderDate)} PKT` },
                     {
                       label: "Deadline",
-                      value: order.deadline ? `${dateFormat.format(order.deadline)} UTC` : <span className="text-zinc-500">Not set</span>,
+                      value: order.deadline ? `${dateFormat.format(order.deadline)} PKT` : <span className="text-zinc-500">Not set</span>,
                     },
                     {
                       label: "Delivered",
-                      value: order.deliveredAt ? `${dateFormat.format(order.deliveredAt)} UTC` : <span className="text-zinc-500">Not yet</span>,
+                      value: order.deliveredAt ? `${dateFormat.format(order.deliveredAt)} PKT` : <span className="text-zinc-500">Not yet</span>,
                     },
                     { label: "Created by", value: order.createdBy?.fullName ?? "—" },
-                    { label: "Updated", value: `${dateFormat.format(order.updatedAt)} UTC` },
+                    { label: "Updated", value: `${dateFormat.format(order.updatedAt)} PKT` },
                   ]}
                 />
               </Section>
@@ -341,7 +343,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
                           </p>
                           <p className="mt-0.5 text-xs text-zinc-500">
                             {expense.description ? `${expense.description} · ` : ""}
-                            {dateFormat.format(expense.date)} UTC
+                            {expenseDayFormat.format(expense.date)}
                           </p>
                         </li>
                       ))}

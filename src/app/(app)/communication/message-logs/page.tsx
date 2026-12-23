@@ -9,7 +9,7 @@ import { listMessageLogs } from "@/lib/notifications/queries";
 
 export const metadata: Metadata = { title: "Message Logs" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 const CHANNEL_LABELS: Record<string, string> = { IN_APP: "In-app", EMAIL: "Email", WHATSAPP: "WhatsApp" };
 const STATUS_TONE: Record<string, "done" | "danger" | "neutral" | "progress"> = {
   QUEUED: "neutral",
@@ -67,7 +67,7 @@ export default async function MessageLogsPage() {
                     <TD>
                       <StatusDot tone={STATUS_TONE[log.status]} label={log.status} />
                     </TD>
-                    <TD className="text-ink-muted">{dateFormat.format(log.createdAt)} UTC</TD>
+                    <TD className="text-ink-muted">{dateFormat.format(log.createdAt)} PKT</TD>
                     <TD className="max-w-xs truncate text-ink-muted">{log.error ?? <span className="text-ink-faint">—</span>}</TD>
                   </TR>
                 ))}

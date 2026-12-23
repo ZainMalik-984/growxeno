@@ -6,7 +6,7 @@ import { serviceLabel } from "@/lib/services/label";
 import { commissionTotals } from "@/lib/finance/commission";
 import { getFiverrFeeSettings } from "@/lib/settings/queries";
 import { assignedItemWhere, type AssignmentIdentity } from "@/lib/orders/assignment";
-import { todayRangeUtc } from "@/lib/orders/date-ranges";
+import { todayRangePkt } from "@/lib/orders/date-ranges";
 import { CLOSED_ORDER_STATUSES, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 
 /**
@@ -65,7 +65,7 @@ export type WorkSummary = {
  */
 export async function getMyWorkSummary(identity: AssignmentIdentity): Promise<WorkSummary> {
   const now = new Date();
-  const { start: todayStart, end: todayEnd } = todayRangeUtc(now);
+  const { start: todayStart, end: todayEnd } = todayRangePkt(now);
   const mine = assignedItemWhere(identity);
 
   const [newCount, activeCount, dueTodayCount, overdueCount, attentionItems, recentlyCompleted] = await Promise.all([

@@ -10,7 +10,7 @@ import { ClampNotice, money, NoData, ReportRangeBar } from "../report-parts";
 
 export const metadata: Metadata = { title: "Customers report" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Karachi" });
 
 export default async function CustomersReportPage({ searchParams }: PageProps<"/reports/customers">) {
   const actor = await requirePermission("reports.customers");

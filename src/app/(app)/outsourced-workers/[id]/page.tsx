@@ -27,7 +27,7 @@ export const metadata: Metadata = { title: "Outsourced worker" };
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "short",
-  timeZone: "UTC",
+  timeZone: "Asia/Karachi",
 });
 
 const initials = (name: string) =>

@@ -23,10 +23,11 @@ import {
 } from "@/lib/fiverr-accounts/actions";
 import type { GigStatRow, GigWithAccount } from "@/lib/fiverr-accounts/queries";
 import { cn } from "@/lib/utils";
+import { pktDateKey } from "@/lib/time/pkt";
 
 const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const yesterdayIso = () => { const d = new Date(); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+const todayIso = () => pktDateKey();
+const yesterdayIso = () => pktDateKey(new Date(Date.now() - 86_400_000));
 const DETAILS_PAGE_SIZE = 10;
 
 function dateRange(from: string, to: string): string[] {

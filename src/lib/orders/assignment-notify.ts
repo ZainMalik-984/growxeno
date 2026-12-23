@@ -13,7 +13,7 @@ import { formatPay } from "@/lib/finance/format-pay";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { getSiteContact } from "@/lib/settings/queries";
 
-const deadlineFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const deadlineFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 
 /**
  * Tells an External Worker about a task assigned to them (owner request,
@@ -79,7 +79,7 @@ export async function prepareAssignmentMessages(
     channelLink: item.channelLink,
     figures: figures && metricType ? { unit: SERVICE_METRIC_TYPE_LABELS[metricType].toLowerCase(), need: figures.need, current: figures.current, stopAt: figures.stop } : null,
     payLabel: item.workerCost ? formatPay(item.workerCost.toString(), item.workerCostCurrency) : null,
-    deadlineLabel: item.deadline ? `${deadlineFormat.format(item.deadline)} UTC` : null,
+    deadlineLabel: item.deadline ? `${deadlineFormat.format(item.deadline)} PKT` : null,
     acceptUrl,
     appUrl,
     contactEmail: await getSiteContact().then((c) => c.email || undefined).catch(() => undefined),

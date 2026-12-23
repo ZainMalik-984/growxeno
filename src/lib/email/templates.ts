@@ -24,7 +24,7 @@ export function taskAssignedEmail(input: {
   figures: { unit: string; need: number; current: number; stopAt: number } | null;
   /** "1,600.00 PKR", when set. */
   payLabel: string | null;
-  /** "23 Nov 2026, 09:47 UTC", when set. */
+  /** "23 Nov 2026, 09:47 PKT", when set. */
   deadlineLabel: string | null;
   acceptUrl: string;
   appUrl: string;

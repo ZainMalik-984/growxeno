@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Service" };
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "short",
-  timeZone: "UTC",
+  timeZone: "Asia/Karachi",
 });
 
 export default async function ServiceDetailPage({ params }: PageProps<"/services/[id]">) {
@@ -82,8 +82,8 @@ export default async function ServiceDetailPage({ params }: PageProps<"/services
                 />
               ),
             },
-            { label: "Created", value: `${dateFormat.format(service.createdAt)} UTC` },
-            { label: "Updated", value: `${dateFormat.format(service.updatedAt)} UTC` },
+            { label: "Created", value: `${dateFormat.format(service.createdAt)} PKT` },
+            { label: "Updated", value: `${dateFormat.format(service.updatedAt)} PKT` },
           ]}
         />
       </Section>

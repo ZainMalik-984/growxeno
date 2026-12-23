@@ -8,7 +8,7 @@ import { categoryImageUrl } from "@/lib/categories/images";
 import { serviceLabel } from "@/lib/services/label";
 import type { ServiceMetricType } from "@/lib/services/metric-type";
 import { assignedItemWhere, type AssignmentIdentity } from "./assignment";
-import { thisWeekRangeUtc, todayRangeUtc } from "./date-ranges";
+import { thisWeekRangePkt, todayRangePkt } from "./date-ranges";
 
 /**
  * Read queries for Orders (specification Sections 26–34), documented in full
@@ -183,11 +183,11 @@ function buildOrderListWhere(
     and.push({ ...deadlineMatch({ lt: new Date() }), status: { notIn: DONE_STATUSES } });
   }
   if (filters.dueToday) {
-    const { start, end } = todayRangeUtc();
+    const { start, end } = todayRangePkt();
     and.push(deadlineMatch({ gte: start, lt: end }));
   }
   if (filters.dueThisWeek) {
-    const { start, end } = thisWeekRangeUtc();
+    const { start, end } = thisWeekRangePkt();
     and.push(deadlineMatch({ gte: start, lt: end }));
   }
 
@@ -677,7 +677,7 @@ export async function getOrderCounts(scope: OrderScope): Promise<{
 }> {
   const scopeFilter: Prisma.OrderWhereInput =
     scope.mode === "ASSIGNED" ? { items: { some: assignedItemWhere(scope) } } : {};
-  const { start: todayStart, end: todayEnd } = todayRangeUtc();
+  const { start: todayStart, end: todayEnd } = todayRangePkt();
 
   const [open, overdue, dueToday, pending] = await Promise.all([
     prisma.order.count({ where: { ...scopeFilter, status: { notIn: DONE_STATUSES } } }),

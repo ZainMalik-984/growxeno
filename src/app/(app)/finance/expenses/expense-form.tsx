@@ -10,6 +10,7 @@ import { Modal } from "@/components/ui/modal";
 import { createExpenseAction, updateExpenseAction } from "@/lib/finance/actions";
 import { CURRENCIES } from "@/lib/finance/money";
 import type { ExpenseRow } from "@/lib/finance/queries";
+import { pktDateKey } from "@/lib/time/pkt";
 
 type CategoryOption = { id: string; name: string };
 type UserOption = { id: string; fullName: string };
@@ -18,7 +19,7 @@ const EMPTY_FORM = {
   amount: "",
   currency: "USD",
   categoryId: "",
-  date: new Date().toISOString().slice(0, 10),
+  date: pktDateKey(),
   description: "",
   paidById: "",
   notes: "",

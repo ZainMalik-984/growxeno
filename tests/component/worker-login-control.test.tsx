@@ -28,7 +28,7 @@ describe("Portal access", () => {
     );
     expect(screen.getByText("Invite pending")).toBeInTheDocument();
     expect(screen.queryByText("Has portal access")).toBeNull();
-    expect(screen.getByText(/Invitation sent 11 Nov, 22:40 UTC/)).toBeInTheDocument();
+    expect(screen.getByText(/Invitation sent 12 Nov, 03:40 PKT/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Resend invitation" }));
     expect(resend).toHaveBeenCalled();
   });

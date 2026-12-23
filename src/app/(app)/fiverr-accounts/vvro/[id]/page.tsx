@@ -123,7 +123,7 @@ export default async function VvroDetailPage({ params }: PageProps<"/fiverr-acco
                       </span>
                       <span className="flex-1 truncate text-[11px] text-zinc-600">{event.paypalEmail}</span>
                       <span className="shrink-0 text-[10px] text-zinc-400">
-                        {new Date(event.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                        {new Date(event.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Karachi" })}
                       </span>
                     </div>
                   ))}

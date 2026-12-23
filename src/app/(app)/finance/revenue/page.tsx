@@ -13,7 +13,7 @@ import { parseQuery } from "@/lib/validation/url-params";
 
 export const metadata: Metadata = { title: "Revenue" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Karachi" });
 
 const searchParamsSchema = z.object({
   range: z.enum(["today", "7d", "30d", "90d", "custom"]).optional(),
@@ -64,7 +64,7 @@ export default async function RevenuePage({ searchParams }: PageProps<"/finance/
                       </Link>
                     </TD>
                     <TD className="text-ink-muted">{order.customerName ?? <span className="text-ink-faint">—</span>}</TD>
-                    <TD className="text-ink-muted">{order.deliveredAt ? `${dateFormat.format(order.deliveredAt)} UTC` : <span className="text-ink-faint">—</span>}</TD>
+                    <TD className="text-ink-muted">{order.deliveredAt ? `${dateFormat.format(order.deliveredAt)} PKT` : <span className="text-ink-faint">—</span>}</TD>
                     <TD className="text-right text-ink-muted">
                       {order.totalAmount} {order.currency}
                     </TD>

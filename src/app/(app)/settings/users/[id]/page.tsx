@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "User access" };
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "short",
-  timeZone: "UTC",
+  timeZone: "Asia/Karachi",
 });
 
 export default async function UserDetailPage({ params }: PageProps<"/settings/users/[id]">) {
@@ -91,11 +91,11 @@ export default async function UserDetailPage({ params }: PageProps<"/settings/us
                 />
               ),
             },
-            { label: "Created", value: `${dateFormat.format(user.createdAt)} UTC` },
+            { label: "Created", value: `${dateFormat.format(user.createdAt)} PKT` },
             {
               label: "Last sign-in",
               value: user.lastLoginAt ? (
-                `${dateFormat.format(user.lastLoginAt)} UTC`
+                `${dateFormat.format(user.lastLoginAt)} PKT`
               ) : (
                 <span className="text-ink-faint">Never</span>
               ),

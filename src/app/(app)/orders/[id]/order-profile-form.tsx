@@ -9,19 +9,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { MetaList } from "@/components/ui/page";
 import { updateOrderAction } from "@/lib/orders/actions";
 import type { OrderDetail } from "@/lib/orders/queries";
+import { nowPktInputValue, pktInputToIso, toPktInputValue } from "@/lib/time/pkt";
 import { CustomerPicker, type SelectedCustomer } from "../customer-picker";
 
 // Owner-directed simplification (confirmed directly, 2026-09-27: "currently
 // there are only two sources for order Fiverr and External"), replacing the
 // original generic four-value enum (DIRECT/WHOLESALE/MANUAL/OTHER).
 const SOURCES = ["FIVERR", "EXTERNAL"] as const;
-
-/** Converts a stored UTC instant to the value a `datetime-local` input expects. */
-function toLocalInputValue(date: Date | null): string {
-  if (!date) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
-}
 
 export function OrderProfileForm({
   order,
@@ -44,8 +38,8 @@ export function OrderProfileForm({
   const [customer, setCustomer] = useState<SelectedCustomer | null>(order.customer ?? null);
   const [fiverrAccountId, setFiverrAccountId] = useState(order.fiverrAccount?.id ?? "");
   const [totalAmount, setTotalAmount] = useState(order.totalAmount);
-  const [deadline, setDeadline] = useState(toLocalInputValue(order.deadline));
-  const [orderedAt, setOrderedAt] = useState(toLocalInputValue(order.createdAt));
+  const [deadline, setDeadline] = useState(toPktInputValue(order.deadline));
+  const [orderedAt, setOrderedAt] = useState(toPktInputValue(order.createdAt));
   const [notes, setNotes] = useState(order.notes ?? "");
   const [error, setError] = useState<string | undefined>();
 
@@ -74,8 +68,8 @@ export function OrderProfileForm({
         customerId: customer?.id ?? null,
         fiverrAccountId: source === "FIVERR" ? fiverrAccountId || null : null,
         totalAmount: totalAmount || undefined,
-        deadline: deadline ? new Date(`${deadline}:00Z`).toISOString() : null,
-        orderedAt: orderedAt ? new Date(`${orderedAt}:00Z`).toISOString() : undefined,
+        deadline: deadline ? pktInputToIso(deadline) : null,
+        orderedAt: orderedAt ? (pktInputToIso(orderedAt) ?? undefined) : undefined,
         notes: notes || undefined,
       });
       if (result.ok) {
@@ -136,7 +130,7 @@ export function OrderProfileForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Order date" htmlFor="edit-order-ordered-at" hint="When the order came in.">
-          <Input id="edit-order-ordered-at" className={field} type="datetime-local" value={orderedAt} onChange={(event) => setOrderedAt(event.target.value)} />
+          <Input id="edit-order-ordered-at" className={field} type="datetime-local" max={nowPktInputValue()} value={orderedAt} onChange={(event) => setOrderedAt(event.target.value)} />
         </Field>
         <Field label="Delivery date (deadline)" htmlFor="edit-order-deadline" hint="Extended? Change it here. Needed before processing.">
           <Input id="edit-order-deadline" className={field} type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} />

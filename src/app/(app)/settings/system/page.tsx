@@ -19,7 +19,7 @@ import { YoutubeStatsForm } from "./youtube-stats-form";
 
 export const metadata: Metadata = { title: "Settings" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
 /**
  * Settings, one section at a time (2026-11-04 redesign): a tab for every
@@ -64,7 +64,7 @@ const searchSchema = z.object({
 });
 
 const savedLabel = (meta: { updatedAt: Date | null; updatedBy: string | null }) =>
-  meta.updatedAt ? `Saved ${dateFormat.format(meta.updatedAt)} UTC${meta.updatedBy ? ` by ${meta.updatedBy}` : ""}` : null;
+  meta.updatedAt ? `Saved ${dateFormat.format(meta.updatedAt)} PKT${meta.updatedBy ? ` by ${meta.updatedBy}` : ""}` : null;
 
 export default async function SystemSettingsPage({ searchParams }: PageProps<"/settings/system">) {
   const actor = await requirePermission("settings.view");

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { inviteOutsourcedWorkerToLoginAction, resendOutsourcedWorkerInviteAction } from "@/lib/outsourced-workers/actions";
 
-const sentFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const sentFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 
 /**
  * Give this External Worker portal access — owner-directed, confirmed
@@ -55,7 +55,7 @@ export function OutsourcedWorkerLoginControl({
         <p className="flex items-start gap-2 text-[13px] text-zinc-600">
           <MailCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600" />
           <span>
-            Invitation sent{invitedAt ? ` ${sentFormat.format(new Date(invitedAt))} UTC` : ""}. They can log in once they set a password from the email.
+            Invitation sent{invitedAt ? ` ${sentFormat.format(new Date(invitedAt))} PKT` : ""}. They can log in once they set a password from the email.
           </span>
         </p>
         <Button variant="secondary" size="sm" onClick={() => run(resendOutsourcedWorkerInviteAction)} disabled={pending}>

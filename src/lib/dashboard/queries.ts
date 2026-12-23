@@ -2,7 +2,7 @@ import "server-only";
 
 import type { OrderItemStatus, OrderStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { thisWeekRangeUtc } from "@/lib/orders/date-ranges";
+import { thisWeekRangePkt } from "@/lib/orders/date-ranges";
 import { CLOSED_ORDER_STATUSES } from "@/lib/orders/state-machine";
 import { serviceLabel } from "@/lib/services/label";
 
@@ -57,7 +57,7 @@ export type BusinessOverview = {
 
 export async function getBusinessOverview(options: { showCustomers: boolean; showAmounts: boolean }): Promise<BusinessOverview> {
   const now = new Date();
-  const week = thisWeekRangeUtc(now);
+  const week = thisWeekRangePkt(now);
   const openOrder = { status: { notIn: [...CLOSED_ORDER_STATUSES] } };
   const openItem = { status: { in: OPEN_ITEM_STATUSES }, order: openOrder };
   const unassigned = { workerId: null, outsourcedWorkerId: null };

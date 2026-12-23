@@ -79,6 +79,7 @@ import { linkFieldFor } from "@/lib/services/link-field";
 import { completionBlocker } from "@/lib/orders/completion";
 import type { ServicePickerRow } from "@/lib/services/queries";
 import type { Workload } from "@/lib/outsourced-workers/workload";
+import { pktInputToIso, toPktInputValue } from "@/lib/time/pkt";
 import { WorkloadHint } from "@/components/orders/workload";
 
 /** A rate per service, so the assign modal can auto-fill cost the moment a worker is chosen. */
@@ -948,14 +949,6 @@ function AssignedSince({ assignedAt, finishedAt }: { assignedAt: Date; finishedA
   );
 }
 
-/** `Date` → the value a `datetime-local` input expects, in the viewer's timezone. */
-function toLocalInputValue(value: Date | null): string {
-  if (!value) return "";
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-}
-
 /**
  * The item's deadline as a countdown, with a small pencil that swaps it for a
  * date-time picker (owner request, 2026-11-03: "don't give input by default …
@@ -999,7 +992,7 @@ function ItemDeadline({ item, canEdit, label }: { item: OrderItemRow; canEdit: b
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape") setEditing(false);
-            if (event.key === "Enter" && value) save(new Date(value).toISOString());
+            if (event.key === "Enter" && value) save(pktInputToIso(value));
           }}
           className="h-8 w-auto rounded-[6px] text-[13px] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
         />
@@ -1008,7 +1001,7 @@ function ItemDeadline({ item, canEdit, label }: { item: OrderItemRow; canEdit: b
           size="sm"
           className="rounded-[6px]"
           disabled={pending || !value}
-          onClick={() => save(new Date(value).toISOString())}
+          onClick={() => save(pktInputToIso(value))}
         >
           {pending ? "Saving…" : "Save"}
         </Button>
@@ -1053,7 +1046,7 @@ function ItemDeadline({ item, canEdit, label }: { item: OrderItemRow; canEdit: b
           aria-label={`Edit ${label.toLowerCase()}`}
           title="Edit deadline"
           onClick={() => {
-            setValue(toLocalInputValue(item.deadline));
+            setValue(toPktInputValue(item.deadline));
             setEditing(true);
           }}
           className="grid size-6 place-items-center rounded-[6px] text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"

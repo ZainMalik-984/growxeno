@@ -2,6 +2,7 @@ import "server-only";
 
 import type { OrderItemStatus, OrderSource, OrderStatus } from "@/generated/prisma/client";
 import { recordAudit } from "@/lib/audit/record";
+import { parseInstant, toPktInputValue } from "@/lib/time/pkt";
 import type { Actor } from "@/lib/auth/session";
 import {
   runTransaction,
@@ -143,8 +144,8 @@ function normalizeOrderInput(input: OrderInput) {
     // source is Fiverr." A stray value from a form that changed source after
     // picking an account is never trusted.
     fiverrAccountId: input.source === "FIVERR" ? input.fiverrAccountId || null : null,
-    deadline: input.deadline ? new Date(input.deadline) : null,
-    orderedAt: input.orderedAt ? new Date(input.orderedAt) : undefined,
+    deadline: input.deadline ? parseInstant(input.deadline) : null,
+    orderedAt: input.orderedAt ? (parseInstant(input.orderedAt) ?? undefined) : undefined,
     notes: input.notes?.trim() || null,
     currency: (input.currency?.trim() || "USD").toUpperCase(),
     totalAmount: input.totalAmount?.trim() || "0",
@@ -408,7 +409,7 @@ export async function addOrderItem(
 
     const metric = resolveMetricFields(service, input);
     // A deadline given here is a manual one; otherwise the item follows the order.
-    const manualDeadline = input.deadline ? new Date(input.deadline) : null;
+    const manualDeadline = input.deadline ? parseInstant(input.deadline) : null;
 
     const item = await tx.orderItem.create({
       data: {
@@ -556,7 +557,7 @@ export async function setOrderItemDeadline(
     const overridden = deadline !== null;
     await tx.orderItem.update({ where: { id: itemId }, data: { deadline: next, deadlineOverridden: overridden } });
 
-    const label = next ? `${next.toISOString().slice(0, 16).replace("T", " ")} UTC` : "none";
+    const label = next ? `${toPktInputValue(next).replace("T", " ")} PKT` : "none";
     const summary = overridden
       ? `Set the deadline of "${item.service.name}" on order #${item.order.orderNumber} to ${label}`
       : `Reset the deadline of "${item.service.name}" on order #${item.order.orderNumber} to automatic (${label})`;

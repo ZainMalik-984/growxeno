@@ -32,7 +32,7 @@ const numberFormat = new Intl.NumberFormat("en-US");
 const ACCEPTED_TYPES = new Set(ITEM_UPDATE_IMAGE_ACCEPT.split(","));
 /** "watch hours" → "Watch hours". */
 const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const timeFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const timeFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 
 /** The prominent button that opens an item's updates; the sheet is rendered by the caller. */
 export function UpdatesTrigger({

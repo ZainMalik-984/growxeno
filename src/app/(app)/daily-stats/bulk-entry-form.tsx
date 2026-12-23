@@ -10,6 +10,7 @@ import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/tabl
 import { bulkUpsertDailyStatsAction, copyPreviousDayAction } from "@/lib/daily-stats/actions";
 import type { DailyStatRow } from "@/lib/daily-stats/queries";
 import { CURRENCIES } from "@/lib/finance/money";
+import { pktDateKey } from "@/lib/time/pkt";
 
 type UserOption = { id: string; label: string };
 type RowState = { orders: string; completed: string; pending: string; revenue: string; revenueCurrency: string };
@@ -30,7 +31,7 @@ export function BulkEntryForm({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(pktDateKey());
   const initialRows = useMemo(() => {
     const map = new Map<string, RowState>();
     for (const user of users) {

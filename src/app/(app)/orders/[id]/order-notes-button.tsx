@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { OrderNoteRow } from "@/lib/orders/queries";
 import { AddOrderNoteForm } from "./add-order-note-form";
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
 /**
  * Notes, as a floating button rather than a section on the page (confirmed
@@ -98,7 +98,7 @@ export function OrderNotesButton({
                 <li key={note.id} className="border-b border-zinc-100 px-4 py-3 last:border-0">
                   <p className="text-[13px] text-ink">{note.body}</p>
                   <p className="mt-1 text-xs text-ink-faint">
-                    {note.author.fullName} · {dateFormat.format(note.createdAt)} UTC
+                    {note.author.fullName} · {dateFormat.format(note.createdAt)} PKT
                   </p>
                 </li>
               ))

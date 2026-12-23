@@ -18,7 +18,7 @@ import { InquiryActions } from "./inquiry-actions";
 
 export const metadata: Metadata = { title: "Inquiries" };
 
-const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 
 const searchSchema = z.object({
   status: z.enum(["NEW", "CONTACTED", "CLOSED", "ALL"]).catch("NEW"),
@@ -138,7 +138,7 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
                         {inquiry.email}
                       </a>
                       <span aria-hidden="true"> · </span>
-                      {dateFormat.format(inquiry.createdAt)} UTC
+                      {dateFormat.format(inquiry.createdAt)} PKT
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +157,7 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
                 </p>
                 {inquiry.handledBy && inquiry.handledAt ? (
                   <p className="mt-2 text-xs text-zinc-500">
-                    {INQUIRY_STATUS_LABELS[inquiry.status]} by {inquiry.handledBy} · {dateFormat.format(inquiry.handledAt)} UTC
+                    {INQUIRY_STATUS_LABELS[inquiry.status]} by {inquiry.handledBy} · {dateFormat.format(inquiry.handledAt)} PKT
                   </p>
                 ) : null}
               </Card>

@@ -15,7 +15,7 @@ import { addTeamMemberAction, getMemberWorkAction, setShareStatusAction, setTeam
 import { formatCount, shareDuration, shareMessage, unitOf } from "@/lib/team/rules";
 import { cn } from "@/lib/utils";
 
-const stamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const stamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 const when = (iso: string) => stamp.format(new Date(iso));
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 

@@ -68,7 +68,7 @@ const FIELD = "h-8 rounded-[6px] text-[13px]";
 const iconButton =
   "grid size-7 shrink-0 place-items-center rounded-[6px] text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20 disabled:opacity-40";
 
-const stamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const stamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 const when = (iso: string) => stamp.format(new Date(iso));
 
 function initials(name: string): string {
@@ -316,7 +316,7 @@ function TeamBody({ task, shares, members, onClose }: { task: TeamTask; shares: 
   );
 }
 
-const dayStamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const dayStamp = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Karachi" });
 
 /**
  * One part of the task. Collapsed (2026-11-17, owner request): who, how long

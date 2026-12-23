@@ -35,7 +35,7 @@ import type { OrderItemStatus } from "@/generated/prisma/client";
 
 function fmt(date: Date | null): string {
   if (!date) return "—";
-  return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  return date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
 }
 
 function num(n: number | null): string {

@@ -10,12 +10,13 @@ import { Modal } from "@/components/ui/modal";
 import { createDailyStatAction, updateDailyStatAction } from "@/lib/daily-stats/actions";
 import type { DailyStatRow } from "@/lib/daily-stats/queries";
 import { CURRENCIES } from "@/lib/finance/money";
+import { pktDateKey } from "@/lib/time/pkt";
 
 type UserOption = { id: string; label: string };
 
 const EMPTY_FORM = {
   userId: "",
-  statDate: new Date().toISOString().slice(0, 10),
+  statDate: pktDateKey(),
   orders: "0",
   completed: "0",
   pending: "0",

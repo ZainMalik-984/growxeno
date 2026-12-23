@@ -10,11 +10,12 @@ import { Modal } from "@/components/ui/modal";
 import { createWorkerPaymentAction, deleteWorkerPaymentAction, updateWorkerPaymentAction } from "@/lib/finance/actions";
 import { CURRENCIES } from "@/lib/finance/money";
 import type { WorkerPaymentRow } from "@/lib/finance/queries";
+import { pktDateKey } from "@/lib/time/pkt";
 
 type WorkerOption = { id: string; fullName: string };
 type OutsourcedWorkerOption = { id: string; name: string };
 
-const EMPTY_FORM = { workerValue: "", amount: "", currency: "PKR", paymentDate: new Date().toISOString().slice(0, 10), reference: "", notes: "" };
+const EMPTY_FORM = { workerValue: "", amount: "", currency: "PKR", paymentDate: pktDateKey(), reference: "", notes: "" };
 
 export function WorkerPaymentForm({
   workers,

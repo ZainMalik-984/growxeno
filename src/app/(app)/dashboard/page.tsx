@@ -30,9 +30,9 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const todayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const assignedFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const todayFormat = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Karachi" });
+const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Karachi" });
+const assignedFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Karachi" });
 const numberFormat = new Intl.NumberFormat("en-US");
 
 /**
@@ -121,7 +121,7 @@ export default async function DashboardPage() {
           items={[
             { label: "To accept", value: myWork.newCount, hint: "New tasks", href: "/orders?task=pending", tone: myWork.newCount > 0 ? "indigo" : undefined },
             { label: "In progress", value: myWork.activeCount, hint: "Accepted or refill", href: "/orders?task=processing" },
-            { label: "Due today", value: myWork.dueTodayCount, hint: "Deadline today (UTC)", href: "/orders", tone: myWork.dueTodayCount > 0 ? "amber" : undefined },
+            { label: "Due today", value: myWork.dueTodayCount, hint: "Deadline today (PKT)", href: "/orders", tone: myWork.dueTodayCount > 0 ? "amber" : undefined },
             {
               label: "Overdue",
               value: myWork.overdueCount,
@@ -440,7 +440,7 @@ function TaskItem({ task, now }: { task: WorkerTask; now: number }) {
             <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-zinc-500">
               <Hourglass aria-hidden="true" className="size-3.5" />
               Assigned {formatDuration(now - task.assignedAt.getTime())} ago
-              <span className="text-zinc-400">· {assignedFormat.format(task.assignedAt)} UTC</span>
+              <span className="text-zinc-400">· {assignedFormat.format(task.assignedAt)} PKT</span>
             </span>
           ) : (
             <span className="text-xs text-zinc-500">Not assigned yet</span>
