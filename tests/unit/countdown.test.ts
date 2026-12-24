@@ -15,6 +15,15 @@ describe("countdown", () => {
     expect(formatDuration(2 * D)).toBe("2d 0h 0m");
   });
 
+  it("can leave the minutes out", () => {
+    expect(formatDuration(3 * D + 4 * H + 12 * M, { minutes: false })).toBe("3d 4h");
+    expect(formatDuration(2 * D, { minutes: false })).toBe("2d 0h");
+    expect(formatDuration(4 * H + 59 * M, { minutes: false })).toBe("4h");
+    expect(formatDuration(45 * M, { minutes: false })).toBe("<1h");
+    expect(describeDeadline(new Date(10 * D), 10 * D - 3 * D - 5 * H - 20 * M, { minutes: false }).label).toBe("3d 5h left");
+    expect(describeDeadline(new Date(10 * D), 10 * D + 2 * H + 10 * M, { minutes: false }).label).toBe("Overdue by 2h");
+  });
+
   it("labels time left and overdue, with urgency", () => {
     const deadline = new Date(10 * D);
     expect(describeDeadline(deadline, 10 * D - 5 * D)).toEqual({ label: "5d 0h 0m left", urgency: "later" });

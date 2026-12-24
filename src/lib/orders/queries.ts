@@ -49,6 +49,8 @@ export type OrderListFilters = {
   linkQuery?: string;
   amountMin?: string;
   amountMax?: string;
+  /** Soonest deadline first, or latest first; orders without a deadline always last. Newest first when unset. */
+  sort?: "deadline" | "-deadline";
 };
 
 /**
@@ -293,7 +295,11 @@ export async function listOrders(
         customer: { select: { name: true, email: true, phone: true, whatsappNumber: true } },
         _count: { select: { items: true } },
       },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: [
+        ...(filters.sort ? [{ deadline: { sort: filters.sort === "deadline" ? ("asc" as const) : ("desc" as const), nulls: "last" as const } }] : []),
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),

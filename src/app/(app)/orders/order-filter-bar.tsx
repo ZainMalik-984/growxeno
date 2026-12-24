@@ -13,7 +13,7 @@ const DEBOUNCE_MS = 300;
 const ORDER_SOURCES = ["FIVERR", "EXTERNAL"] as const;
 
 /** Filters that live behind "More filters" — counted on its button so hidden filters are never forgotten. */
-const PANEL_KEYS = ["source", "fiverrAccount", "customer", "worker", "outsourcedWorker", "service", "category", "assigned", "link"] as const;
+const PANEL_KEYS = ["source", "fiverrAccount", "customer", "worker", "outsourcedWorker", "service", "category", "assigned", "link", "sort"] as const;
 /** Everything "Clear all" resets. `view` and `size` are display choices, not filters, so they stay. */
 const ALL_FILTER_KEYS = [...PANEL_KEYS, "q", "status", "overdue", "due", "dueToday", "dueThisWeek", "hasLinks", "screenshots", "amountMin", "amountMax"];
 
@@ -41,7 +41,10 @@ export function OrderFilterBar({
   categories,
   showSource = true,
   showRequests = false,
+  showSort = false,
 }: {
+  /** The team's deadline sort (2026-12-24). */
+  showSort?: boolean;
   initialSearch: string;
   /** False for workers: an order's source is not theirs to see (2026-11-03). */
   showSource?: boolean;
@@ -210,6 +213,11 @@ export function OrderFilterBar({
             ))}
           </Picker>
 
+          <Picker show={showSort} label="Sort by" anyLabel="Newest orders" value={get("sort")} onChange={(v) => setParam("sort", v)}>
+            <option value="deadline">Deadline: soonest first</option>
+            <option value="-deadline">Deadline: latest first</option>
+          </Picker>
+
           <Picker label="Assignment" value={get("assigned")} onChange={(v) => setParam("assigned", v)}>
             <option value="1">Assigned</option>
             <option value="0">Unassigned</option>
@@ -365,7 +373,10 @@ function Picker({
   onChange,
   children,
   show = true,
+  anyLabel = "Any",
 }: {
+  /** The option that clears the picker. */
+  anyLabel?: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -382,7 +393,7 @@ function Picker({
         onChange={(event) => onChange(event.target.value)}
         className={cn(CONTROL, "w-full", value && "border-indigo-300 bg-indigo-50/40")}
       >
-        <option value="">Any</option>
+        <option value="">{anyLabel}</option>
         {children}
       </select>
     </label>

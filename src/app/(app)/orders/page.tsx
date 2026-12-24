@@ -78,6 +78,8 @@ const searchParamsSchema = z.object({
   // Orders with a screenshot request waiting for the team (2026-11-11).
   screenshots: z.enum(["1"]).optional(),
   link: z.string().trim().max(300).optional(),
+  // Deadline order (2026-12-24): soonest first, or latest first; newest orders first when absent.
+  sort: z.enum(["deadline", "-deadline"]).optional().catch(undefined),
   amountMin: z.string().trim().max(20).optional(),
   amountMax: z.string().trim().max(20).optional(),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
@@ -144,6 +146,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     // Only the team answers requests, so only they filter by them.
     screenshotRequests: visibility.allItems && params.screenshots === "1",
     linkQuery: params.link,
+    // The order's own deadline is an order detail, so only those who may see it sort by it.
+    sort: visibility.orderDetails ? params.sort : undefined,
     // An amount filter is a side channel onto totals the actor may not see (binary-search a price).
     amountMin: visibility.prices ? params.amountMin : undefined,
     amountMax: visibility.prices ? params.amountMax : undefined,
@@ -210,7 +214,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   // In the Active view (no status param), sort PENDING orders to the top.
   const STATUS_SORT_ORDER: Partial<Record<OrderStatus, number>> = { PENDING: 0, ASSIGNED: 1, PROCESSING: 2, PARTIALLY_COMPLETED: 3 };
-  if (statusView === "ACTIVE" && visibility.orderDetails) {
+  if (statusView === "ACTIVE" && visibility.orderDetails && !listFilters.sort) {
     tableRows.sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99));
   }
 
@@ -372,6 +376,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               categories={categories.map((c) => ({ id: c.id, label: c.name }))}
               showSource={visibility.orderDetails}
               showRequests={visibility.allItems}
+              showSort={visibility.orderDetails}
             />
 
             <Card className={cn(SURFACE, "overflow-hidden p-0 sm:p-0", PHONE_FLUSH)}>
@@ -394,7 +399,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                 />
               ) : (
                 <>
-                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} />
+                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: params.sort ?? null, href: sortHref(params, params.sort === undefined ? "deadline" : params.sort === "deadline" ? "-deadline" : null) } : undefined} />
                   {result!.page === 1 ? (
                     <LoadMoreOnScroll
                       shown={tableRows.length}
@@ -583,6 +588,19 @@ function sizeHref(params: Record<string, unknown>, size: number): string {
     url.set(key, String(value));
   }
   if (size !== ORDERS_PAGE_SIZE) url.set("size", String(size));
+  const search = url.toString();
+  return search ? `/orders?${search}` : "/orders";
+}
+
+/** Same filters, page 1, ordered by `sort` (null = newest first). */
+function sortHref(params: Record<string, unknown>, sort: "deadline" | "-deadline" | null): string {
+  const url = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (key === "sort" || key === "page" || value === undefined) continue;
+    if (key === "size" && value === ORDERS_PAGE_SIZE) continue;
+    url.set(key, String(value));
+  }
+  if (sort) url.set("sort", sort);
   const search = url.toString();
   return search ? `/orders?${search}` : "/orders";
 }

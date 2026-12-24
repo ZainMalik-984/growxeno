@@ -26,6 +26,9 @@ import { getWorkload } from "@/lib/outsourced-workers/workload-queries";
 import { WorkloadLines } from "@/components/orders/workload";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { formatDuration } from "@/lib/time/countdown";
+
+/** The home page shows days and hours only (owner request, 2026-12-24). */
+const NO_MINUTES = { minutes: false } as const;
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -201,7 +204,7 @@ export default async function DashboardPage() {
                     <Link href={`/orders/${item.orderId}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-zinc-50 sm:px-5">
                       <span className="w-10 shrink-0 text-sm font-semibold tabular-nums text-zinc-900">#{item.orderNumber}</span>
                       <span className="min-w-0 flex-1 truncate text-sm text-zinc-800">{item.serviceName}</span>
-                      {item.deadline ? <DeadlineCountdown deadline={item.deadline} showDate={false} /> : null}
+                      {item.deadline ? <DeadlineCountdown deadline={item.deadline} showDate={false} hideMinutes /> : null}
                     </Link>
                   </li>
                 ))}
@@ -374,9 +377,9 @@ function AttentionItem({ row, now }: { row: AttentionRow; now: number }) {
   const reason = REASON[row.reason];
   const detail =
     row.reason === "overdue" && row.deadline
-      ? `${formatDuration(now - row.deadline.getTime())} late`
+      ? `${formatDuration(now - row.deadline.getTime(), NO_MINUTES)} late`
       : row.reason === "not_accepted" && row.assignedAt
-        ? `Assigned ${formatDuration(now - row.assignedAt.getTime())} ago`
+        ? `Assigned ${formatDuration(now - row.assignedAt.getTime(), NO_MINUTES)} ago`
         : row.deadline
           ? null
           : "No deadline";
@@ -396,7 +399,7 @@ function AttentionItem({ row, now }: { row: AttentionRow; now: number }) {
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", reason.className)}>{reason.label}</span>
-          {row.reason !== "overdue" && row.deadline ? <DeadlineCountdown deadline={row.deadline} showDate={false} /> : null}
+          {row.reason !== "overdue" && row.deadline ? <DeadlineCountdown deadline={row.deadline} showDate={false} hideMinutes /> : null}
         </span>
       </Link>
     </li>
@@ -439,7 +442,7 @@ function TaskItem({ task, now }: { task: WorkerTask; now: number }) {
           {task.assignedAt ? (
             <span className="inline-flex items-center gap-1.5 text-xs tabular-nums text-zinc-500">
               <Hourglass aria-hidden="true" className="size-3.5" />
-              Assigned {formatDuration(now - task.assignedAt.getTime())} ago
+              Assigned {formatDuration(now - task.assignedAt.getTime(), NO_MINUTES)} ago
               <span className="text-zinc-400">· {assignedFormat.format(task.assignedAt)} PKT</span>
             </span>
           ) : (

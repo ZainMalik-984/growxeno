@@ -64,6 +64,7 @@ export function DeadlineCountdown({
   showDate = true,
   stacked = false,
   dateClassName,
+  hideMinutes = false,
   className,
 }: {
   deadline: Date | string;
@@ -74,6 +75,8 @@ export function DeadlineCountdown({
   stacked?: boolean;
   /** Classes for the date line, e.g. `md:hidden` where the list shows it as a tooltip instead. */
   dateClassName?: string;
+  /** "3d 4h left" instead of "3d 4h 12m left" (the dashboard). */
+  hideMinutes?: boolean;
   className?: string;
 }) {
   const now = useNowMinute();
@@ -88,7 +91,7 @@ export function DeadlineCountdown({
     return <span className={cn("tabular-nums text-zinc-700", className)}>{dateText}</span>;
   }
 
-  const { label, urgency } = describeDeadline(date, now);
+  const { label, urgency } = describeDeadline(date, now, { minutes: !hideMinutes });
   return (
     <span title={dateText} className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-0.5", stacked && "flex-col items-end", className)}>
       <span

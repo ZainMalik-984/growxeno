@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, RotateCcw, Trash2, X, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, RotateCcw, Trash2, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -92,7 +92,7 @@ export type OrdersTableRow = {
 };
 
 const numberFormat = new Intl.NumberFormat("en-US");
-const GRID = "md:grid-cols-[36px_minmax(0,1.1fr)_minmax(0,1.4fr)_110px_90px_130px_28px]";
+const GRID = "md:grid-cols-[36px_minmax(0,1.1fr)_minmax(0,1.4fr)_110px_90px_150px_28px]";
 
 export function OrdersTable({
   rows,
@@ -100,6 +100,7 @@ export function OrdersTable({
   showAmount,
   canPostUpdates = false,
   canDelete = false,
+  deadlineSort,
 }: {
   rows: OrdersTableRow[];
   showCustomer: boolean;
@@ -107,6 +108,8 @@ export function OrdersTable({
   /** The team posts updates on any item from the list (owner request, 2026-11-15). */
   canPostUpdates?: boolean;
   canDelete?: boolean;
+  /** Present for the team: the current deadline order and the link that cycles soonest → latest → newest first. */
+  deadlineSort?: { direction: "deadline" | "-deadline" | null; href: string };
 }) {
   const [updatesId, setUpdatesId] = useState<string | null>(null);
   const router = useRouter();
@@ -148,7 +151,20 @@ export function OrdersTable({
         <span>Services</span>
         <span>Status</span>
         <span className="text-right">{showAmount ? "Amount" : ""}</span>
-        <span className="text-right">Deadline</span>
+        {deadlineSort ? (
+          <span className="text-right" aria-sort={deadlineSort.direction === "deadline" ? "ascending" : deadlineSort.direction === "-deadline" ? "descending" : "none"}>
+            <Link
+              href={deadlineSort.href}
+              title={deadlineSort.direction === "deadline" ? "Soonest first — click for latest first" : deadlineSort.direction === "-deadline" ? "Latest first — click for newest orders" : "Sort by deadline"}
+              className={cn("inline-flex items-center gap-1 uppercase hover:text-zinc-900", deadlineSort.direction && "text-indigo-700")}
+            >
+              Deadline
+              {deadlineSort.direction === "deadline" ? <ArrowUp aria-hidden="true" className="size-3" /> : deadlineSort.direction === "-deadline" ? <ArrowDown aria-hidden="true" className="size-3" /> : <ArrowUpDown aria-hidden="true" className="size-3 text-zinc-400" />}
+            </Link>
+          </span>
+        ) : (
+          <span className="text-right">Deadline</span>
+        )}
         <span className="sr-only">Actions</span>
       </div>
       <ul aria-label="Orders" className="divide-y divide-zinc-100">
@@ -327,7 +343,7 @@ function OrderRow({
 
         <div className="col-start-3 row-start-1 justify-self-end text-right md:col-start-6 md:row-span-2">
           {order.deadline ? (
-            <DeadlineCountdown deadline={order.deadline} finished={order.finished} showDate={false} />
+            <DeadlineCountdown deadline={order.deadline} finished={order.finished} showDate={false} hideMinutes />
           ) : (
             <span className="text-xs text-zinc-400">No deadline</span>
           )}
