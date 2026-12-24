@@ -90,7 +90,8 @@ describe("Orders list", () => {
     const card = cards();
     expect(card.getByRole("link", { name: "Open order #3" })).toHaveAttribute("href", "/orders/order-3");
     expect(card.getByRole("img", { name: "12% done" })).toBeInTheDocument();
-    expect(card.getByText("#3")).toBeInTheDocument();
+    // The customer leads the row; the order number is only a fallback when there is no name.
+    expect(card.queryByText("#3")).not.toBeInTheDocument();
     expect(card.getByText("Said")).toBeInTheDocument();
     expect(card.getByText("Youtube · Watch Hours")).toBeInTheDocument();
     expect(card.getByText("Samir B")).toBeInTheDocument();
@@ -116,7 +117,9 @@ describe("Orders list", () => {
 
   it("shows the Fiverr profile name for a Fiverr order", () => {
     render(<OrdersTable rows={[order({ source: { kind: "FIVERR", profileName: "growxeno_pro", reference: null } })]} showCustomer showAmount />);
-    expect(cards().getByText("growxeno_pro")).toBeInTheDocument();
+    // Shown on hover from the icon, not inline.
+    expect(cards().getByRole("img", { name: "Fiverr, growxeno_pro" })).toBeInTheDocument();
+    expect(cards().getByRole("tooltip")).toHaveTextContent("growxeno_pro");
   });
 
   it("opens an External order's source details from its button", async () => {
@@ -138,7 +141,7 @@ describe("Orders list", () => {
         showAmount
       />,
     );
-    await user.click(cards().getByRole("button", { name: "External" }));
+    await user.click(cards().getByRole("button", { name: "External order details" }));
     // The popup must not sit inside a paragraph (a hydration error, 2026-11-15).
     expect(screen.getByRole("dialog", { hidden: true }).closest("p")).toBeNull();
     const dialog = within(screen.getByRole("dialog", { hidden: true }));
@@ -149,7 +152,8 @@ describe("Orders list", () => {
 
   it("shows no source when the viewer may not see it", () => {
     render(<OrdersTable rows={[order({ source: null })]} showCustomer showAmount />);
-    expect(cards().queryByRole("button", { name: "External" })).toBeNull();
+    expect(cards().queryByRole("button", { name: "External order details" })).toBeNull();
+    expect(cards().queryByRole("tooltip")).toBeNull();
   });
 
   it("lets the team post an update on an item from the list", async () => {

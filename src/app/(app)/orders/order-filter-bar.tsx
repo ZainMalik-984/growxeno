@@ -120,21 +120,24 @@ export function OrderFilterBar({
   // Phones: filters live in a bottom sheet (2026-11-11).
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const chips = (
+  /** `compact`: shorter words for the one-row desktop bar; the full names stay as the accessible names. */
+  const chipsFor = (compact: boolean) => (
     <>
       <Chip icon={<AlarmClock className="size-3.5" />} label="Overdue" pressed={overdueOn} tone="red" onToggle={(v) => setParam("overdue", v)} />
-      <Chip icon={<CalendarDays className="size-3.5" />} label="Due today" pressed={has("dueToday")} onToggle={(v) => setParam("dueToday", v)} />
+      <Chip icon={<CalendarDays className="size-3.5" />} label="Due today" short={compact ? "Today" : undefined} pressed={has("dueToday")} onToggle={(v) => setParam("dueToday", v)} />
       <Chip
         icon={<CalendarRange className="size-3.5" />}
         label="Due this week"
+        short={compact ? "This week" : undefined}
         pressed={has("dueThisWeek")}
         onToggle={(v) => setParam("dueThisWeek", v)}
       />
-      <Chip icon={<Link2 className="size-3.5" />} label="Has links" pressed={has("hasLinks")} onToggle={(v) => setParam("hasLinks", v)} />
+      <Chip icon={<Link2 className="size-3.5" />} label="Has links" short={compact ? "Links" : undefined} pressed={has("hasLinks")} onToggle={(v) => setParam("hasLinks", v)} />
       {showRequests ? (
         <Chip
           icon={<Camera className="size-3.5" />}
           label="Worker requests"
+          short={compact ? "Requests" : undefined}
           pressed={has("screenshots")}
           tone="amber"
           onToggle={(v) => setParam("screenshots", v)}
@@ -232,8 +235,8 @@ export function OrderFilterBar({
     );
   }
 
-  const searchBox = (id: string) => (
-    <div className="relative min-w-0 flex-[1_1_16rem]">
+  const searchBox = (id: string, compact = false) => (
+    <div className={cn("relative min-w-0", compact ? "flex-[1_1_9rem]" : "flex-[1_1_16rem]")}>
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
       <label htmlFor={id} className="sr-only">
         Search orders, customers, links…
@@ -243,8 +246,8 @@ export function OrderFilterBar({
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search orders, customers, links…"
-        className={cn(CONTROL, "pl-9")}
+        placeholder={compact ? "Search orders…" : "Search orders, customers, links…"}
+        className={cn(CONTROL, "pl-9", compact && "h-9 text-[13px]")}
       />
     </div>
   );
@@ -285,7 +288,7 @@ export function OrderFilterBar({
       <div className="space-y-5 px-5 py-5">
         <div>
           <p className="mb-2 text-[13px] font-medium text-zinc-800">Quick filters</p>
-          <div className="flex flex-wrap gap-2">{chips}</div>
+          <div className="flex flex-wrap gap-2">{chipsFor(false)}</div>
         </div>
         <div className="grid gap-4">{panelFields("sheet")}</div>
       </div>
@@ -303,13 +306,12 @@ export function OrderFilterBar({
       </div>
     </Modal>
 
-    <div
-      className="hidden rounded-[12px] border border-zinc-200/80 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-4 md:block"
-      aria-busy={isPending}
-    >
-      <div className="flex flex-wrap items-center gap-2.5">
-        {searchBox("order-search")}
+    <div className="hidden md:block" aria-busy={isPending}>
+      {/* One row (owner request, 2026-12-24): search, the quick filters, then the rest behind "Filters". */}
+      <div className="flex flex-wrap items-center gap-2">
+        {searchBox("order-search", true)}
 
+        {chipsFor(true)}
 
         <button
           type="button"
@@ -317,33 +319,29 @@ export function OrderFilterBar({
           aria-expanded={expanded}
           aria-controls="order-more-filters"
           className={cn(
-            "inline-flex h-10 items-center gap-2 rounded-[8px] border px-3.5 text-[13px] font-medium transition",
+            "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition",
             expanded || panelCount > 0
               ? "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100/70"
               : "border-zinc-200 bg-white text-zinc-700 shadow-[0_1px_1px_rgba(16,24,40,0.03)] hover:border-zinc-300 hover:bg-zinc-50",
           )}
         >
-          <SlidersHorizontal aria-hidden="true" className="size-4" />
-          {expanded ? "Fewer filters" : "More filters"}
+          <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+          {expanded ? "Fewer" : "More filters"}
           {panelCount > 0 ? (
             <span className="grid min-w-5 place-items-center rounded-full bg-indigo-600 px-1.5 text-[11px] font-semibold leading-5 text-white">
               {panelCount}
             </span>
           ) : null}
         </button>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {chips}
 
         {anyFilter ? (
           <button
             type="button"
             onClick={clearAll}
-            className="ml-auto inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[13px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
+            className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900"
           >
             <X aria-hidden="true" className="size-3.5" />
-            Clear all
+            Clear
           </button>
         ) : null}
       </div>
@@ -351,7 +349,7 @@ export function OrderFilterBar({
       {expanded ? (
         <div
           id="order-more-filters"
-          className="mt-4 grid animate-fade-up gap-4 rounded-[10px] border border-zinc-200/80 bg-zinc-50/80 p-4 [animation-duration:200ms] motion-reduce:animate-none sm:grid-cols-2 lg:grid-cols-4"
+          className="mt-3 grid animate-fade-up gap-4 rounded-[10px] border border-zinc-200/80 bg-zinc-50/80 p-4 [animation-duration:200ms] motion-reduce:animate-none sm:grid-cols-2 lg:grid-cols-4"
         >
           {panelFields("panel")}
         </div>
@@ -395,12 +393,15 @@ function Picker({
 function Chip({
   icon,
   label,
+  short,
   pressed,
   onToggle,
   tone = "indigo",
 }: {
   icon: ReactNode;
   label: string;
+  /** A shorter word to show; `label` stays the accessible name. */
+  short?: string;
   pressed: boolean;
   onToggle: (value: boolean) => void;
   tone?: "indigo" | "red" | "amber";
@@ -409,9 +410,10 @@ function Chip({
     <button
       type="button"
       aria-pressed={pressed}
+      aria-label={short ? label : undefined}
       onClick={() => onToggle(!pressed)}
       className={cn(
-        "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition",
+        "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition md:h-9 md:px-2.5",
         "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/15",
         pressed
           ? tone === "red"
@@ -425,7 +427,7 @@ function Chip({
       <span aria-hidden="true" className={cn(pressed ? "" : "text-zinc-400")}>
         {icon}
       </span>
-      {label}
+      {short ?? label}
     </button>
   );
 }

@@ -63,6 +63,7 @@ export function DeadlineCountdown({
   finished = false,
   showDate = true,
   stacked = false,
+  dateClassName,
   className,
 }: {
   deadline: Date | string;
@@ -71,6 +72,8 @@ export function DeadlineCountdown({
   showDate?: boolean;
   /** Date on its own line under the pill. */
   stacked?: boolean;
+  /** Classes for the date line, e.g. `md:hidden` where the list shows it as a tooltip instead. */
+  dateClassName?: string;
   className?: string;
 }) {
   const now = useNowMinute();
@@ -87,7 +90,7 @@ export function DeadlineCountdown({
 
   const { label, urgency } = describeDeadline(date, now);
   return (
-    <span className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-0.5", stacked && "flex-col items-end", className)}>
+    <span title={dateText} className={cn("inline-flex flex-wrap items-center gap-x-2 gap-y-0.5", stacked && "flex-col items-end", className)}>
       <span
         className={cn(
           "inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ring-1 ring-inset",
@@ -97,7 +100,7 @@ export function DeadlineCountdown({
         <Clock aria-hidden="true" className="size-3" />
         {label}
       </span>
-      {showDate ? <span className="whitespace-nowrap text-xs font-normal tabular-nums text-zinc-500">{dateText}</span> : null}
+      {showDate ? <span className={cn("whitespace-nowrap text-xs font-normal tabular-nums text-zinc-500", dateClassName)}>{dateText}</span> : null}
     </span>
   );
 }

@@ -59,8 +59,9 @@ export function toOrdersTableRows(
       // Must match `showCustomer` exactly: this is a client component prop, so an unconditional value
       // would leak the customer's name into the page payload (tests/e2e/worker-boundaries.spec.ts).
       customerName: visibility.parties ? order.customerName : null,
-      // Where the order came from (owner request, 2026-11-15): admins and employees only.
-      source: orderSourceInfo(order, visibility),
+      // Where the order came from (owner request, 2026-11-15): admins and employees only, never an outsourced
+      // worker (2026-12-24), whatever permissions that account holds.
+      source: identity.outsourcedWorkerId ? null : orderSourceInfo(order, visibility),
       status: rowStatus,
       statusLabel: ORDER_STATUS_LABELS[rowStatus],
       statusTone: ORDER_STATUS_TONE[rowStatus],

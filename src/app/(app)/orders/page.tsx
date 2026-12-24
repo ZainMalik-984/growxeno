@@ -238,8 +238,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       {/* Compact header (owner request, 2026-11-15): the title on the left, the List/Board switch and
           New order on the right, no breadcrumb, description or count (the tabs already show those).
           List/Board are plain links (confirmed 2026-10-08), so the view is in the URL. */}
-      <header className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-zinc-900">Orders</h1>
+      <header className="mb-3 flex items-center justify-between gap-3">
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-zinc-900 md:text-xl">Orders</h1>
         <div className="flex items-center gap-2">
           {/* Orders / Order Items mode toggle — hidden for external workers who get the task view */}
           {!showTasks && (
@@ -295,7 +295,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       {/* Room under the list on phones so the + button never covers the last card. */}
       <div className={cn(canCreate && "max-md:pb-20")}>
         {workerTasks ? (
-          <div className="space-y-4">
+          <div className="space-y-4 md:space-y-3">
             <WorkerTaskTabs active={params.task} search={params.q} counts={workerTasks.counts} />
             <form method="get" action="/orders" role="search" className="relative max-w-sm">
               {params.task !== "active" ? <input type="hidden" name="task" value={params.task} /> : null}
@@ -334,7 +334,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
             </Card>
           </div>
         ) : isItemsMode && flatItemsResult ? (
-          <div className="space-y-4">
+          <div className="space-y-4 md:space-y-3">
             <ItemStatusTabs params={params} />
             <OrderFilterBar
               initialSearch={params.q ?? ""}
@@ -359,7 +359,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
             ) : null}
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-4 md:space-y-3">
             {statusCounts ? <StatusTabs params={params} counts={statusCounts} view={statusView} /> : null}
 
             <OrderFilterBar
@@ -462,6 +462,29 @@ const ALL_STATUS_TABS: ReadonlyArray<OrderStatus> = ["PENDING", "ASSIGNED", "PRO
  */
 type StatusView = OrderStatus | "ACTIVE" | "ALL";
 
+/**
+ * Status tabs: the underline tabs stay on phones; from md up they are compact
+ * pills that wrap instead of scrolling (owner request, 2026-12-24).
+ */
+const TAB_BASE =
+  "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:mb-0 md:h-8 md:rounded-full md:border-b-0 md:px-3";
+const tabClass = (active: boolean, muted = false) =>
+  cn(
+    TAB_BASE,
+    active
+      ? "border-indigo-600 text-zinc-900 md:bg-zinc-900 md:text-white"
+      : cn("border-transparent hover:border-zinc-300 hover:text-zinc-900 md:hover:bg-zinc-100", muted ? "text-zinc-400" : "text-zinc-500"),
+  );
+const tabCountClass = (active: boolean) =>
+  cn(
+    "min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums",
+    active ? "bg-indigo-600 text-white md:bg-white/20" : "bg-zinc-200/70 text-zinc-600 md:bg-zinc-200/60",
+  );
+// From md: one line, no scrollbar; the last tabs fade out at the edge when there are more than fit.
+const TAB_NAV =
+  "-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin] md:mx-0 md:p-0 md:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden";
+const TAB_LIST = "flex w-max min-w-full gap-1 border-b border-zinc-200/80 md:gap-1 md:border-b-0 md:pr-8";
+
 function StatusTabs({
   params,
   counts,
@@ -484,27 +507,17 @@ function StatusTabs({
   })).filter((tab) => tab.count > 0 || tab.key === selectedStatus);
 
   return (
-    <nav aria-label="Order status" className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-      <ul className="flex w-max min-w-full gap-1 border-b border-zinc-200/80">
+    <nav aria-label="Order status" className={TAB_NAV}>
+      <ul className={TAB_LIST}>
         {/* Active tab — default view */}
         <li>
           <Link
             href={statusHref(params, searching ? "ACTIVE" : null)}
             aria-current={isActivTab ? "true" : undefined}
-            className={cn(
-              "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
-              isActivTab
-                ? "border-indigo-600 text-zinc-900"
-                : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
-            )}
+            className={tabClass(isActivTab)}
           >
             Active
-            <span
-              className={cn(
-                "relative inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums",
-                isActivTab ? "bg-indigo-600 text-white" : "bg-zinc-200/70 text-zinc-600",
-              )}
-            >
+            <span className={cn(tabCountClass(isActivTab), "relative inline-flex items-center justify-center")}>
               {activeCount}
               {pendingCount > 0 && (
                 <span className="absolute -right-1 -top-1 size-2 animate-pulse rounded-full bg-blue-500 ring-2 ring-white" aria-hidden="true" />
@@ -519,20 +532,10 @@ function StatusTabs({
             <Link
               href={statusHref(params, "ALL")}
               aria-current={view === "ALL" ? "true" : undefined}
-              className={cn(
-                "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
-                view === "ALL" ? "border-indigo-600 text-zinc-900" : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
-              )}
+              className={tabClass(view === "ALL")}
             >
               All
-              <span
-                className={cn(
-                  "min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums",
-                  view === "ALL" ? "bg-indigo-600 text-white" : "bg-zinc-200/70 text-zinc-600",
-                )}
-              >
-                {counts.total}
-              </span>
+              <span className={tabCountClass(view === "ALL")}>{counts.total}</span>
             </Link>
           </li>
         ) : null}
@@ -545,22 +548,10 @@ function StatusTabs({
               <Link
                 href={statusHref(params, tab.key)}
                 aria-current={isActive ? "true" : undefined}
-                className={cn(
-                  "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
-                  isActive
-                    ? "border-indigo-600 text-zinc-900"
-                    : cn("border-transparent hover:border-zinc-300 hover:text-zinc-900", tab.count === 0 ? "text-zinc-400" : "text-zinc-500"),
-                )}
+                className={tabClass(isActive, tab.count === 0)}
               >
                 {tab.label}
-                <span
-                  className={cn(
-                    "min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums",
-                    isActive ? "bg-indigo-600 text-white" : "bg-zinc-200/70 text-zinc-600",
-                  )}
-                >
-                  {tab.count}
-                </span>
+                <span className={tabCountClass(isActive)}>{tab.count}</span>
               </Link>
             </li>
           );
@@ -613,16 +604,13 @@ const ITEM_STATUS_TAB_VALUES: ReadonlyArray<OrderItemStatus> = ["PENDING", "PROC
 function ItemStatusTabs({ params }: { params: Record<string, unknown> }) {
   const selected = (params.itemStatus as OrderItemStatus | undefined) ?? null;
   return (
-    <nav aria-label="Item status" className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-      <ul className="flex w-max min-w-full gap-1 border-b border-zinc-200/80">
+    <nav aria-label="Item status" className={TAB_NAV}>
+      <ul className={TAB_LIST}>
         <li>
           <Link
             href={itemStatusHref(params, null)}
             aria-current={selected === null ? "true" : undefined}
-            className={cn(
-              "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
-              selected === null ? "border-indigo-600 text-zinc-900" : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
-            )}
+            className={tabClass(selected === null)}
           >
             All
           </Link>
@@ -634,10 +622,7 @@ function ItemStatusTabs({ params }: { params: Record<string, unknown> }) {
               <Link
                 href={itemStatusHref(params, status)}
                 aria-current={isActive ? "true" : undefined}
-                className={cn(
-                  "relative -mb-px inline-flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 text-[13px] font-medium transition-colors sm:gap-2 sm:px-3 md:h-10",
-                  isActive ? "border-indigo-600 text-zinc-900" : "border-transparent text-zinc-500 hover:border-zinc-300 hover:text-zinc-900",
-                )}
+                className={tabClass(isActive)}
               >
                 {ORDER_ITEM_STATUS_LABELS[status]}
               </Link>

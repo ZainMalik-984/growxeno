@@ -4,9 +4,10 @@ import { Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListT
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { SiFiverr, SiYoutube } from "react-icons/si";
+import { SiYoutube } from "react-icons/si";
 import { toast } from "sonner";
 
+import { FiverrIcon } from "@/components/brand/fiverr-icon";
 import { CategoryThumb } from "@/components/catalog/category-thumb";
 import { ItemUpdatesSheet } from "@/components/orders/item-updates";
 import { UnreadBadge } from "@/components/orders/unread-badge";
@@ -91,7 +92,7 @@ export type OrdersTableRow = {
 };
 
 const numberFormat = new Intl.NumberFormat("en-US");
-const GRID = "md:grid-cols-[44px_minmax(0,1fr)_150px_170px_32px]";
+const GRID = "md:grid-cols-[36px_minmax(0,1.1fr)_minmax(0,1.4fr)_110px_90px_130px_28px]";
 
 export function OrdersTable({
   rows,
@@ -142,9 +143,11 @@ export function OrdersTable({
 
   return (
     <>
-      <div className={cn("hidden gap-x-4 border-b border-zinc-200/80 bg-zinc-50/80 px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500 md:grid", GRID)}>
+      <div className={cn("hidden gap-x-4 border-b border-zinc-200/80 bg-zinc-50/80 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500 md:grid", GRID)}>
         <span className="col-span-2">Order</span>
-        <span>{showAmount ? "Status & amount" : "Status"}</span>
+        <span>Services</span>
+        <span>Status</span>
+        <span className="text-right">{showAmount ? "Amount" : ""}</span>
         <span className="text-right">Deadline</span>
         <span className="sr-only">Actions</span>
       </div>
@@ -206,6 +209,7 @@ function OrderRow({
   const first = order.items[0];
   const channel = order.channels[0];
   const accepting = busy === order.id;
+  const hasMeta = (order.unreadUpdates ?? 0) > 0 || order.withdrawRequests > 0 || order.openRequests > 0;
 
   const handleDelete = () => {
     startDelete(async () => {
@@ -266,68 +270,73 @@ function OrderRow({
       ) : null}
       <Link href={`/orders/${order.id}`} className="absolute inset-0" aria-label={`Open order #${order.orderNumber}`} />
 
-      <div className={cn("grid grid-cols-[44px_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3.5 md:items-center md:gap-x-4 md:px-5", GRID)}>
-        <Ring percent={order.progressPercent} />
+      {/* One grid for every width, each cell placed for phones (ring, title and deadline, services, status line, channel)
+          and for desktop (ring, order, services, status, amount, deadline, menu; two text lines per row). */}
+      <div className={cn("grid grid-cols-[36px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:gap-x-4 md:gap-y-0.5 md:py-2.5", GRID)}>
+        <Ring percent={order.progressPercent} className="col-start-1 row-span-4 row-start-1 size-9 self-start md:row-span-2 md:self-center" />
 
-        <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-[14px] font-semibold tabular-nums text-zinc-900">#{order.orderNumber}</span>
-            {showCustomer && order.customerName ? <span className="truncate text-[13px] text-zinc-500">{order.customerName}</span> : null}
-            {order.source ? <SourceChip source={order.source} orderNumber={order.orderNumber} /> : null}
-            <UnreadBadge count={order.unreadUpdates ?? 0} onClick={openUnread} />
-          </div>
-          {first ? (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-expanded={open}
-              aria-label={`${open ? "Hide" : "Show"} the items of order #${order.orderNumber}`}
-              className="relative mt-0.5 inline-flex max-w-full items-center gap-1.5 rounded-[6px] text-[13px] font-medium text-zinc-800 hover:text-indigo-700"
-            >
-              <ServiceLogo item={first} />
-              <span className="truncate">{first.serviceTitle ?? first.serviceName}</span>
-              {order.items.length > 1 ? <span className="shrink-0 text-xs font-normal text-zinc-500">+{order.items.length - 1} more</span> : null}
-              <ChevronDown aria-hidden="true" className={cn("size-3.5 shrink-0 text-zinc-400 transition-transform", open && "rotate-180")} />
-            </button>
+        <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-1.5">
+          {order.source ? <SourceIcon source={order.source} orderNumber={order.orderNumber} /> : null}
+          {/* The customer leads the row (owner request, 2026-12-24); the number is only the fallback when there is no name to show. */}
+          {showCustomer && order.customerName ? (
+            <span className="truncate text-[14px] font-semibold text-zinc-900">{order.customerName}</span>
+          ) : (
+            <span className="text-[14px] font-semibold tabular-nums text-zinc-900">Order #{order.orderNumber}</span>
+          )}
+        </div>
+
+        {first ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} the items of order #${order.orderNumber}`}
+            className="relative col-span-3 col-start-2 row-start-2 inline-flex min-w-0 max-w-full items-center gap-1.5 justify-self-start rounded-[6px] text-[13px] font-medium text-zinc-800 hover:text-indigo-700 md:col-span-1 md:col-start-3 md:row-start-1"
+          >
+            <ServiceLogo item={first} />
+            <span className="truncate">{first.serviceTitle ?? first.serviceName}</span>
+            {order.items.length > 1 ? <span className="shrink-0 text-xs font-normal text-zinc-500">+{order.items.length - 1} more</span> : null}
+            <ChevronDown aria-hidden="true" className={cn("size-3.5 shrink-0 text-zinc-400 transition-transform", open && "rotate-180")} />
+          </button>
+        ) : null}
+
+        {/* Phones: status, amount and source share one line under the services; from md each sits in its own cell. */}
+        <div className="col-span-3 col-start-2 row-start-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 md:contents">
+          <StatusBadge tone={order.statusTone} label={order.statusLabel} className="px-2 py-0.5 md:col-start-4 md:row-span-2 md:row-start-1 md:justify-self-start" />
+          {showAmount && order.amountLabel ? (
+            <span className="whitespace-nowrap text-[13px] font-semibold tabular-nums text-zinc-900 md:col-start-5 md:row-span-2 md:row-start-1 md:justify-self-end">{order.amountLabel}</span>
           ) : null}
-          {channel ? (
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-              <ChannelAnchor channel={channel} />
-              {order.channels.length > 1 ? (
-                <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-medium text-zinc-600" title={order.channels.slice(1).map((c) => c.label).join("\n")}>
-                  +{order.channels.length - 1}
-                </span>
-              ) : null}
+          {hasMeta ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:col-start-2 md:row-start-2">
+              <UnreadBadge count={order.unreadUpdates ?? 0} onClick={openUnread} />
+              <Flags order={order} />
             </div>
           ) : null}
-          {/* Phones: status and amount under the link. */}
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden">
-            <StatusBadge tone={order.statusTone} label={order.statusLabel} className="px-2 py-0.5" />
-            {showAmount && order.amountLabel ? <span className="text-[13px] font-semibold tabular-nums text-zinc-900">{order.amountLabel}</span> : null}
-          </div>
-          <Flags order={order} />
         </div>
 
-        <div className="hidden md:block">
-          <StatusBadge tone={order.statusTone} label={order.statusLabel} className="px-2 py-0.5" />
-          {showAmount && order.amountLabel ? <p className="mt-1 text-[13px] font-semibold tabular-nums text-zinc-900">{order.amountLabel}</p> : null}
-        </div>
-
-        {/* Phones: deadline and the menu top right; from md each is its own column. */}
-        <div className="flex items-start gap-1 md:contents">
-          <div className="text-right">
-            {order.deadline ? (
-              <DeadlineCountdown deadline={order.deadline} finished={order.finished} stacked className="items-end" />
-            ) : (
-              <span className="text-xs text-zinc-400">No deadline</span>
-            )}
+        {channel ? (
+          <div className="col-span-3 col-start-2 row-start-4 flex min-w-0 items-center gap-1.5 text-xs md:col-span-1 md:col-start-3 md:row-start-2">
+            <ChannelAnchor channel={channel} />
+            {order.channels.length > 1 ? (
+              <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-medium text-zinc-600" title={order.channels.slice(1).map((c) => c.label).join("\n")}>
+                +{order.channels.length - 1}
+              </span>
+            ) : null}
           </div>
-          <ActionMenu label={`Actions for order #${order.orderNumber}`} items={menu} className="relative -mr-1.5 md:mr-0" />
+        ) : null}
+
+        <div className="col-start-3 row-start-1 justify-self-end text-right md:col-start-6 md:row-span-2">
+          {order.deadline ? (
+            <DeadlineCountdown deadline={order.deadline} finished={order.finished} showDate={false} />
+          ) : (
+            <span className="text-xs text-zinc-400">No deadline</span>
+          )}
         </div>
+        <ActionMenu label={`Actions for order #${order.orderNumber}`} items={menu} className="relative col-start-4 row-start-1 -mr-1.5 md:col-start-7 md:row-span-2 md:mr-0" />
       </div>
 
       {open ? (
-        <ul aria-label={`Items of order #${order.orderNumber}`} className="relative mx-4 mb-3 divide-y divide-zinc-100 rounded-[10px] border border-zinc-200/80 bg-white md:ml-[76px] md:mr-5">
+        <ul aria-label={`Items of order #${order.orderNumber}`} className="relative mx-4 mb-3 divide-y divide-zinc-100 rounded-[10px] border border-zinc-200/80 bg-white md:mb-2.5 md:ml-[68px] md:mr-4">
           {order.items.length === 0 ? (
             <li className="px-3 py-2.5 text-xs text-zinc-500">No items visible.</li>
           ) : (
@@ -382,7 +391,7 @@ function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTa
   ];
   const assigned = item.assigned ?? item.assigneeLabel !== "Unassigned";
   return (
-    <li className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 text-[13px]">
+    <li className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 text-[13px] md:py-2">
       <Ring percent={progress?.percent ?? null} size={28} />
       <div className="min-w-0">
         <p className="flex min-w-0 items-center gap-1.5 font-medium text-zinc-900">
@@ -436,33 +445,65 @@ function ItemLine({ item, orderId, busy, onAccept, onUpdates }: { item: OrdersTa
 }
 
 /**
- * Where the order came from (owner request, 2026-11-15): the Fiverr profile's
- * name, or an "External" button that opens the order's source details.
+ * Where the order came from (owner request, 2026-11-15), as a small icon in front of the customer's name
+ * (2026-12-24): the Fiverr logo or a globe for External orders. The details show on hover or keyboard focus, never
+ * inline; an External order's icon also opens its full details (with contact links) on click. `source` is null for
+ * anyone who may not see it (workers, outsourced workers), so nothing renders for them.
  */
-export function SourceChip({ source, orderNumber }: { source: OrderSourceInfo; orderNumber: number }) {
+export function SourceIcon({ source, orderNumber }: { source: OrderSourceInfo; orderNumber: number }) {
   const [open, setOpen] = useState(false);
-  if (source.kind === "FIVERR") {
-    return (
-      <span
-        className="relative inline-flex max-w-full items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-inset ring-emerald-200"
-        title={source.reference ? `Fiverr order ${source.reference}` : "Fiverr"}
-      >
-        <SiFiverr aria-hidden="true" className="size-3 shrink-0" />
-        <span className="truncate">{source.profileName ?? "Fiverr"}</span>
-      </span>
-    );
-  }
+  const external = source.kind === "EXTERNAL";
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="relative inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-inset ring-sky-200 hover:bg-sky-100"
-      >
-        <Globe aria-hidden="true" className="size-3" />
-        External
-      </button>
-      {open ? (
+      {/* z-10 keeps the icon above the row link; the open one rises above the icons of the rows below it. */}
+      <span className="group/src relative z-10 inline-flex shrink-0 items-center hover:z-50 focus-within:z-50">
+        {source.kind === "FIVERR" ? (
+          <span tabIndex={0} role="img" aria-label={source.profileName ? `Fiverr, ${source.profileName}` : "Fiverr"} className="grid size-5 cursor-default place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40">
+            <FiverrIcon className="size-[18px]" />
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="External order details"
+            className="grid size-5 place-items-center rounded-[5px] text-sky-600 outline-none hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-500/40"
+          >
+            <Globe aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
+        <span
+          role="tooltip"
+          className="pointer-events-none invisible absolute left-0 top-full z-30 mt-1.5 w-64 rounded-[10px] border border-zinc-200 bg-white p-3 text-left text-xs font-normal leading-snug text-zinc-700 opacity-0 shadow-[0_12px_32px_-8px_rgba(16,24,40,0.25)] transition-opacity group-hover/src:visible group-hover/src:opacity-100 group-focus-within/src:visible group-focus-within/src:opacity-100"
+        >
+          {source.kind === "FIVERR" ? (
+            <>
+              <span className="block text-[13px] font-semibold text-zinc-900">Fiverr order</span>
+              <TipRow label="Profile">{source.profileName ?? "—"}</TipRow>
+              <TipRow label="Order ref">{source.reference ?? "—"}</TipRow>
+            </>
+          ) : (
+            <>
+              <span className="block text-[13px] font-semibold text-zinc-900">External order</span>
+              <TipRow label="Reference">{source.reference ?? "—"}</TipRow>
+              <TipRow label="Order date">{source.orderDate ? formatDeadlineDate(source.orderDate) : "—"}</TipRow>
+              {source.customer ? (
+                <TipRow label="Customer">
+                  {[source.customer.name, source.customer.email, source.customer.phone, source.customer.whatsappNumber ? `WhatsApp ${source.customer.whatsappNumber}` : null]
+                    .filter(Boolean)
+                    .map((line) => (
+                      <span key={line} className="block break-words">
+                        {line}
+                      </span>
+                    ))}
+                </TipRow>
+              ) : null}
+              {source.notes ? <TipRow label="Notes"><span className="line-clamp-3 whitespace-pre-wrap">{source.notes}</span></TipRow> : null}
+              <span className="mt-2 block text-[11px] text-zinc-400">Click the icon for the full details.</span>
+            </>
+          )}
+        </span>
+      </span>
+      {external && source.kind === "EXTERNAL" && open ? (
         <Modal open onClose={() => setOpen(false)} labelledBy={`source-title-${orderNumber}`} className={cn(SHEET_CLASS, "sm:max-w-md")}>
           <div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-5 py-4">
             <div>
@@ -501,6 +542,15 @@ export function SourceChip({ source, orderNumber }: { source: OrderSourceInfo; o
   );
 }
 
+function TipRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <span className="mt-1.5 grid grid-cols-[68px_minmax(0,1fr)] gap-2">
+      <span className="text-zinc-400">{label}</span>
+      <span className="min-w-0 text-zinc-800">{children}</span>
+    </span>
+  );
+}
+
 function SourceRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-2.5">
@@ -525,13 +575,13 @@ function ServiceLogo({ item, size = 18 }: { item: OrdersTableItem; size?: number
 }
 
 /** Progress as a ring with the percentage inside. */
-function Ring({ percent, size = 44 }: { percent: number | null; size?: number }) {
+function Ring({ percent, size = 44, className }: { percent: number | null; size?: number; className?: string }) {
   const stroke = size <= 28 ? 3 : 4;
   const r = (size - stroke) / 2 - 1;
   const c = 2 * Math.PI * r;
   const value = percent === null ? 0 : Math.max(0, Math.min(100, percent));
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={percent === null ? "No progress to show" : `${value}% done`} className="shrink-0">
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={percent === null ? "No progress to show" : `${value}% done`} className={cn("shrink-0", className)}>
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-zinc-200/80" />
       {percent !== null && value > 0 ? (
         <circle
@@ -548,7 +598,7 @@ function Ring({ percent, size = 44 }: { percent: number | null; size?: number })
         />
       ) : null}
       {size > 28 ? (
-        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="fill-zinc-800 text-[11px] font-semibold tabular-nums">
+        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className={cn("fill-zinc-800 font-semibold tabular-nums", size < 40 ? "text-[9px]" : "text-[11px]")}>
           {percent === null ? "—" : `${value}%`}
         </text>
       ) : null}
@@ -559,7 +609,7 @@ function Ring({ percent, size = 44 }: { percent: number | null; size?: number })
 function Flags({ order }: { order: OrdersTableRow }) {
   if (order.withdrawRequests === 0 && order.openRequests === 0) return null;
   return (
-    <div className="mt-1.5 flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-1.5">
       {order.withdrawRequests > 0 ? (
         <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 ring-1 ring-inset ring-red-200">
           <Ban aria-hidden="true" className="size-3" />
