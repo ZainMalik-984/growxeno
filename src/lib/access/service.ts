@@ -15,6 +15,7 @@ import {
   type TransactionClient,
 } from "@/lib/db/transaction";
 import { isKnownPermissionKey } from "@/lib/permissions/catalog";
+import { resolvePermissions } from "@/lib/permissions/resolve";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { slugify } from "@/lib/text/slug";
 
@@ -877,10 +878,29 @@ export async function createUser(
 export async function setUserPassword(actor: Actor, userId: string, password: string): Promise<ServiceResult> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { fullName: true, email: true, authUserId: true, invitePending: true, isActive: true },
+    select: {
+      fullName: true,
+      email: true,
+      authUserId: true,
+      invitePending: true,
+      isActive: true,
+      directPermissions: { select: { effect: true, permission: { select: { key: true } } } },
+      roles: { select: { role: { select: { name: true, permissions: { select: { permission: { select: { key: true } } } } } } } },
+    },
   });
   if (!user) return failure("That user no longer exists.");
   if (!user.authUserId) return failure("This user has no auth account yet — invite them first.");
+
+  // Setting a password is signing in as them, so it needs every permission they
+  // have (2026-12-25). Resolved as active: an inactive account can be reactivated.
+  const theirs = resolvePermissions({
+    isActive: true,
+    roleGrants: user.roles.flatMap(({ role }) => role.permissions.map((p) => ({ permissionKey: p.permission.key, roleName: role.name }))),
+    directGrants: user.directPermissions.map((d) => ({ permissionKey: d.permission.key, effect: d.effect })),
+  });
+  if ([...theirs.granted].some((key) => !actor.permissions.has(key))) {
+    return failure(`You can't set the password for ${user.fullName}: they have permissions you don't have yourself.`);
+  }
 
   let admin: SupabaseClient;
   try {

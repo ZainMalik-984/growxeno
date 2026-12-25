@@ -44,7 +44,7 @@ to `/login` by the proxy and refused again by the handler itself.
 
 ## Server Actions
 
-104 actions across 17 files. "Requires" is the permission key checked before any data is touched.
+140 actions across 19 files. "Requires" is the permission key checked before any data is touched.
 A key ending `.all` widens *which records*, not *whether* — see `docs/PERMISSIONS.md` §3.
 
 ### Authentication — `src/lib/auth/actions.ts`
@@ -72,6 +72,8 @@ A key ending `.all` widens *which records*, not *whether* — see `docs/PERMISSI
 | `duplicateRoleAction` | `roles.create` |
 | `deleteRoleAction` | `roles.delete` |
 | `createUserAction` | `users.create` |
+| `setUserPasswordAction` | `users.edit`, and only for a user whose permissions the actor already holds (2026-12-25) — sets a user's password directly through Supabase (the user needs an auth account). An invite-pending account is activated at the same time. Audited. Validation problems come back as `fieldErrors` |
+| `resendEmployeeInviteAction` | `users.edit` — only while the invitation is still pending: replaces the auth account and sends a new invitation |
 
 Buyer's actions (`createBuyerAction`, `updateBuyerAction`, `setBuyerActiveAction`,
 `deleteBuyerAction`, `addBuyerContactAction`, `updateBuyerContactAction`,
@@ -131,6 +133,7 @@ removed entirely along with `src/lib/buyers/*`, post-Phase-10 (2026-09-28, owner
 | `addOrderItemLinkAction` | `orders.edit`, `orders.files.upload` |
 | `removeOrderItemLinkAction` | `orders.edit` |
 | `addOrderNoteAction` | `orders.comment` |
+| `deleteOrderAction` | `orders.delete` — permanently deletes the order. Audited |
 
 ### Fiverr accounts and gigs — `src/lib/fiverr-accounts/actions.ts`
 
@@ -145,10 +148,55 @@ removed entirely along with `src/lib/buyers/*`, post-Phase-10 (2026-09-28, owner
 | `setGigActiveAction` | `fiverr_accounts.manage` |
 | `createGigStatAction` | `fiverr_accounts.manage` |
 | `updateGigStatAction` | `fiverr_accounts.manage` |
+| `setGigThumbnailAction` | `fiverr_accounts.manage` — FormData `gigId` + `file`; PNG/JPEG/WebP by content, ≤ 8 MB, compressed to WebP and stored in Supabase Storage |
+| `removeGigThumbnailAction` | `fiverr_accounts.manage` |
+| `getGigStatsForRangeAction` | `fiverr_accounts.view` — read: one gig's daily stats between two dates |
+| `bulkUpsertGigStatsAction` | `fiverr_accounts.view`, then `fiverr_accounts.manage` or `fiverr_accounts.stats.manage` — creates or updates up to 366 days of one gig's stats |
+| `deleteGigStatsForRangeAction` | `fiverr_accounts.view`, then `fiverr_accounts.manage` |
+| `setGmailAppPasswordAction` | `fiverr_accounts.manage` — stored encrypted |
+| `revealGmailAppPasswordAction` | `fiverr_accounts.credentials.view`; audited |
+| `clearGmailAppPasswordAction` | `fiverr_accounts.manage` |
+| `setEmailMonitoringAction` | `fiverr_accounts.manage` — turns order-email monitoring on or off; turning it on needs a saved Gmail App Password |
+| `testFetchEmailsAction` | `fiverr_accounts.manage` — reads the account's mailbox between two dates and returns the matching emails (text and HTML) with what was parsed from each. Creates nothing |
+| `createOrderFromEmailAction` | `orders.create` — creates an order from a parsed Fiverr email; an order already imported is refused |
 
 The PayPal password is stored AES-256-GCM-encrypted (`src/lib/crypto/secret-box.ts`, key from
 `CREDENTIALS_ENCRYPTION_KEY`) and is never included in a list or detail query — only a derived
 `hasPaypalPassword` boolean. Reading the plaintext back requires the separate reveal action above.
+
+### VVRO and PayPal accounts — `src/lib/fiverr-buyer/actions.ts`
+
+Passwords and TOTP secrets are stored encrypted and are only returned by the reveal actions.
+
+| Action | Requires |
+| --- | --- |
+| `createVvroAccountAction` | `vvro_accounts.manage` |
+| `updateVvroAccountAction` | `vvro_accounts.manage` |
+| `setVvroActiveAction` | `vvro_accounts.manage` |
+| `revealVvroPasswordAction` | `vvro_accounts.credentials.view`; audited |
+| `createPaypalAccountAction` | `vvro_accounts.manage` |
+| `updatePaypalAccountAction` | `vvro_accounts.manage` |
+| `revealPaypalCredentialAction` | `vvro_accounts.credentials.view` — password, auth-mail password or TOTP secret; audited |
+| `generateLiveTotpAction` | `vvro_accounts.credentials.view` — the current one-time code and its seconds left; audited |
+| `assignPaypalToVvroAction` | `vvro_accounts.manage` — an active, unassigned PayPal only; the VVRO's previous one is unassigned |
+| `blockPaypalAction` | `vvro_accounts.manage` — marks the PayPal blocked and unassigns it |
+| `setPaypalQrCodeAction` | `vvro_accounts.manage` — PNG/JPEG/WebP, ≤ 4 MB |
+| `removePaypalQrCodeAction` | `vvro_accounts.manage` |
+
+### Email accounts — `src/lib/email-accounts/actions.ts`
+
+These check with `requirePermission`, so a refusal redirects to `/forbidden` instead of returning
+`{ ok: false }`, and input is not parsed with Zod first. Credentials are stored encrypted.
+
+| Action | Requires |
+| --- | --- |
+| `createEmailAccountAction` | `email_accounts.manage` |
+| `updateEmailAccountAction` | `email_accounts.manage` |
+| `deleteEmailAccountAction` | `email_accounts.manage` |
+| `setCredentialAction` | `email_accounts.manage` |
+| `revealCredentialAction` | `email_accounts.view` — returns the decrypted credential; audited |
+| `clearCredentialAction` | `email_accounts.manage` |
+| `linkFiverrAccountAction` | `email_accounts.manage` — links a Fiverr account to an email account, or unlinks it |
 
 ### Outsourced workers — `src/lib/outsourced-workers/actions.ts`
 

@@ -118,11 +118,20 @@ export async function revealCredential(
 ): Promise<ServiceResult<{ value: string }>> {
   if (!actor.permissions.has("email_accounts.view")) return failure("Permission denied");
 
-  const row = await prisma.emailAccount.findUnique({ where: { id: accountId }, select: { [field]: true } });
-  const encrypted = row?.[field as keyof typeof row] as string | null | undefined;
-  if (!encrypted) return failure("No value saved");
+  const row = await prisma.emailAccount.findUnique({ where: { id: accountId }, select: { email: true, [field]: true } });
+  const encrypted = (row as Record<string, unknown> | null)?.[field] as string | null | undefined;
+  if (!row || !encrypted) return failure("No value saved");
 
   const value = decryptSecret(encrypted);
+  await recordAudit(prisma, {
+    actorUserId: actor.user.id,
+    actorEmail: actor.user.email,
+    action: "email_account.credential_revealed",
+    entityType: "EmailAccount",
+    entityId: accountId,
+    summary: `${actor.user.fullName} revealed ${FIELD_LABEL[field]} for email account ${row.email}`,
+    newValue: { field },
+  });
   return { ok: true, data: { value } };
 }
 
