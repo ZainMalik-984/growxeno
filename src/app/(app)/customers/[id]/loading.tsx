@@ -4,7 +4,6 @@ import { Bone, SkeletonCard, SkeletonPage, SkeletonRing } from "@/components/ui/
 export default function CustomerLoading() {
   return (
     <SkeletonPage label="Loading customer">
-      <Bone className="mb-4 hidden h-3 w-48 md:block" />
       <div className="space-y-6">
         <SkeletonCard>
           <div className="flex items-start gap-4 px-5 py-5 sm:px-6">

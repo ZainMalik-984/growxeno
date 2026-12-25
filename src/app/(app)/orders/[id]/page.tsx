@@ -108,15 +108,6 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
   const order = redactOrderDetail(rawOrder, identity, visibility);
 
 
-  // Confirmed directly, 2026-09-28: an order should show at a glance how
-  // much of its own work is actually assigned. Derived from `order.items`
-  // (already redacted above) rather than `rawOrder.items`, so a restricted
-  // worker's count never includes an item they are not shown — see
-  // src/lib/orders/visibility.ts.
-  const totalItemCount = order.items.length;
-  const assignedItemCount = order.items.filter((item) => item.worker || item.outsourcedWorker).length;
-
-
   const isOpenOrder = !CLOSED_ORDER_STATUSES.includes(order.status);
   // The signed-in worker's own items waiting to be accepted (2026-11-03): shown
   // as a banner at the top so accepting does not mean hunting for the item.
@@ -130,16 +121,21 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
         .map((item) => item.id)
     : [];
 
+  // The customer is the order's name (2026-12-25). The number stands in when
+  // none is linked, or the viewer may not see who it is (redacted above).
+  const title = order.customer?.name ?? `Order #${order.orderNumber}`;
+
   return (
     <>
-      <Breadcrumbs items={[{ label: "Operations" }, { label: "Orders", href: "/orders" }, { label: `#${order.orderNumber}` }]} />
+      <Breadcrumbs items={[{ label: "Operations" }, { label: "Orders", href: "/orders" }, { label: title }]} />
 
-      {/* ── Header: identity + status on the left, status actions on the right ── */}
+      {/* ── Header: identity on the left, status actions on the right ── */}
       <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-xl font-semibold tracking-[-0.02em] text-zinc-900 sm:text-[22px]">Order #{order.orderNumber}</h1>
-            {visibility.orderDetails || !CALCULATED_ORDER_STATUSES.includes(order.status) ? (
+            <h1 className="min-w-0 break-words text-xl font-semibold tracking-[-0.02em] text-zinc-900 sm:text-[22px]">{title}</h1>
+            {/* The progress bar below shows the status; workers don't get the bar. */}
+            {!visibility.orderDetails && !CALCULATED_ORDER_STATUSES.includes(order.status) ? (
               <StatusBadge tone={ORDER_STATUS_TONE[order.status]} label={ORDER_STATUS_LABELS[order.status]} />
             ) : null}
             {/* Notes stay a top-left, open-when-needed button (confirmed directly,
@@ -147,30 +143,8 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
             {/* Internal notes are the team's (2026-11-12 access review). */}
             {visibility.orderDetails ? <OrderNotesButton orderId={order.id} notes={order.internalNotes} canComment={canComment} /> : null}
           </div>
-          {visibility.orderDetails ? (
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-zinc-500">
-            <span>{order.source === "FIVERR" ? "Fiverr" : "External"}</span>
-            {order.externalReference ? (
-              <>
-                <Dot />
-                <span className="font-medium text-zinc-700">{order.externalReference}</span>
-              </>
-            ) : null}
-            <Dot />
-            <span>
-              Created {dateFormat.format(order.orderDate)} PKT{order.createdBy ? ` by ${order.createdBy.fullName}` : ""}
-            </span>
-            {totalItemCount > 0 ? (
-              <>
-                <Dot />
-                <span>
-                  {assignedItemCount}/{totalItemCount} {totalItemCount === 1 ? "item" : "items"} assigned
-                </span>
-              </>
-            ) : null}
-          </p>
-          ) : order.deadline ? (
-            // A worker sees only their own deadline (owner request, 2026-11-03).
+          {/* A worker sees only their own deadline (owner request, 2026-11-03). */}
+          {!visibility.orderDetails && order.deadline ? (
             <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-zinc-500">
               <span>Deadline</span>
               <DeadlineCountdown deadline={order.deadline} finished={!isOpenOrder} />
@@ -356,10 +330,6 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
       </div>
     </>
   );
-}
-
-function Dot() {
-  return <span aria-hidden="true" className="size-1 rounded-full bg-zinc-300" />;
 }
 
 /**

@@ -1,19 +1,15 @@
 import { Bone, SkeletonCard, SkeletonPage, SkeletonRing } from "@/components/ui/skeleton";
 
 /**
- * Shaped like the order page (2026-11-16): the order number and deadline, the
+ * Shaped like the order page (2026-11-16): the customer name, the progress bar, the
  * Items card with its one-line header and item blocks (avatar, service, link
  * line, ring with four figures, footer), and the details card on the side.
  */
 export default function OrderLoading() {
   return (
     <SkeletonPage label="Loading order">
-      <Bone className="mb-4 hidden h-3 w-40 md:block" />
-      <Bone className="h-7 w-32 rounded-[8px]" />
-      <div className="mb-6 mt-2 flex items-center gap-2">
-        <Bone className="h-3 w-14" soft />
-        <Bone className="h-5 w-28" soft />
-      </div>
+      <Bone className="mb-5 h-7 w-40 rounded-[8px]" />
+      <Bone className="mb-6 h-4 w-full sm:h-7" soft />
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <SkeletonCard className="overflow-hidden">

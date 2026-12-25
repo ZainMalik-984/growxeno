@@ -7,7 +7,6 @@ import { Bone, SkeletonCard, SkeletonList, SkeletonPage } from "@/components/ui/
 export default function OutsourcedWorkerLoading() {
   return (
     <SkeletonPage label="Loading outsourced worker">
-      <Bone className="mb-4 hidden h-3 w-56 md:block" />
       <div className="mb-6 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Bone className="size-14 shrink-0" />
