@@ -17,6 +17,7 @@ export function Pagination({
   total,
   itemLabel,
   buildHref,
+  keepScroll = false,
 }: {
   page: number;
   pageCount: number;
@@ -24,6 +25,8 @@ export function Pagination({
   /** Singular noun, e.g. "buyer" — pluralised with a trailing "s". */
   itemLabel: string;
   buildHref: (page: number) => string;
+  /** Stay where you are on the page, for lists that grow instead of being replaced. */
+  keepScroll?: boolean;
 }) {
   return (
     <div className="mt-4 flex items-center justify-between text-xs text-ink-muted">
@@ -33,14 +36,14 @@ export function Pagination({
       </p>
       <div className="flex items-center gap-2">
         {page > 1 ? (
-          <Link href={buildHref(page - 1)} className={PAGER_LINK}>
+          <Link href={buildHref(page - 1)} scroll={!keepScroll} className={PAGER_LINK}>
             Previous
           </Link>
         ) : (
           <span className={PAGER_DISABLED}>Previous</span>
         )}
         {page < pageCount ? (
-          <Link href={buildHref(page + 1)} className={PAGER_LINK}>
+          <Link href={buildHref(page + 1)} scroll={!keepScroll} className={PAGER_LINK}>
             Next
           </Link>
         ) : (

@@ -115,6 +115,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const listFilters: OrderListFilters = {
     page: params.page,
     pageSize: params.size,
+    // Each further page is added under the ones before it.
+    expand: true,
     search: params.q,
     // Order statuses depend on other workers' items, so a worker can neither
     // filter nor count by them (2026-11-03) — that would reveal those items.
@@ -176,7 +178,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     unreadUpdatesByItem(actor.user.id),
     isItemsMode && !showTasks
       ? listFlatOrderItems(
-          { outsourcedWorkerId: params.outsourcedWorker, itemStatus: params.itemStatus ?? undefined, page: params.page, pageSize: params.size },
+          { outsourcedWorkerId: params.outsourcedWorker, itemStatus: params.itemStatus ?? undefined, page: params.page, pageSize: params.size, expand: true },
           orderScope,
         )
       : Promise.resolve(null),
@@ -205,10 +207,14 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   // Built on the server; values the actor may not see are left out (order-table-rows.ts).
   const tableRows: OrdersTableRow[] = toOrdersTableRows(result?.rows ?? [], { identity, visibility, canChangeItemStatus, now, unreadByItem });
 
-  // In the Active view (no status param), sort PENDING orders to the top.
+  // In the Active view (no status param), sort PENDING orders to the top — within
+  // each page, so a further page lands underneath instead of reshuffling the rows.
   const STATUS_SORT_ORDER: Partial<Record<OrderStatus, number>> = { PENDING: 0, ASSIGNED: 1, PROCESSING: 2, PARTIALLY_COMPLETED: 3 };
   if (statusView === "ACTIVE" && visibility.orderDetails && !listFilters.sort) {
-    tableRows.sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99));
+    for (let start = 0; start < tableRows.length; start += params.size) {
+      const sorted = tableRows.slice(start, start + params.size).sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99));
+      tableRows.splice(start, sorted.length, ...sorted);
+    }
   }
 
   // A worker's link opens the popup only while it still stands for their task.
@@ -344,16 +350,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               showSource={false}
               showRequests={false}
             />
-            <OrderItemsTable rows={flatItemsResult.rows} canChangeStatus={canChangeItemStatus} />
-            {flatItemsResult.page === 1 ? (
-              <LoadMoreOnScroll
-                shown={flatItemsResult.rows.length}
-                total={flatItemsResult.total}
-                nextHref={sizeHref(params, Math.min(MAX_PAGE_SIZE, params.size + ORDERS_PAGE_SIZE))}
-                atMax={params.size >= MAX_PAGE_SIZE}
-                nextPageHref={buildHref(2)}
-              />
-            ) : null}
+            <OrderItemsTable
+              rows={flatItemsResult.rows}
+              canChangeStatus={canChangeItemStatus}
+              footer={<ListPager result={flatItemsResult} shown={flatItemsResult.rows.length} noun="item" buildHref={buildHref} />}
+            />
           </div>
         ) : (
           <div className="space-y-4 md:space-y-3">
@@ -392,24 +393,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               ) : (
                 <>
                   <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: deadlineDirection, href: sortHref(params, deadlineDirection === null ? "deadline" : deadlineDirection === "deadline" ? "-deadline" : null) } : undefined} orderDateSort={visibility.orderDetails ? { direction: dateDirection, href: sortHref(params, dateDirection === null ? "date" : dateDirection === "date" ? "-date" : null) } : undefined} />
-                  {result!.page === 1 ? (
-                    <LoadMoreOnScroll
-                      shown={tableRows.length}
-                      total={result!.total}
-                      nextHref={sizeHref(params, Math.min(MAX_PAGE_SIZE, params.size + ORDERS_PAGE_SIZE))}
-                      atMax={params.size >= MAX_PAGE_SIZE}
-                      nextPageHref={buildHref(2)}
-                    />
-                  ) : null}
-                  <div className={cn("border-t border-zinc-100 px-5 pb-4", result!.page === 1 && "hidden md:block")}>
-                    <Pagination
-                      page={result!.page}
-                      pageCount={result!.pageCount}
-                      total={result!.total}
-                      itemLabel="order"
-                      buildHref={buildHref}
-                    />
-                  </div>
+                  <ListPager result={result!} shown={tableRows.length} noun="order" buildHref={buildHref} />
                 </>
               )}
             </Card>
@@ -426,6 +410,28 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
           <Plus aria-hidden="true" className="size-6" />
         </Link>
       ) : null}
+    </>
+  );
+}
+
+/** Under a list: phones load the next page on scroll; wider screens get the pager. */
+function ListPager({
+  result,
+  shown,
+  noun,
+  buildHref,
+}: {
+  result: { page: number; pageCount: number; total: number };
+  shown: number;
+  noun: "order" | "item";
+  buildHref: (page: number) => string;
+}) {
+  return (
+    <>
+      <LoadMoreOnScroll shown={shown} total={result.total} nextHref={buildHref(result.page + 1)} noun={noun} />
+      <div className="hidden border-t border-zinc-100 px-5 pb-4 md:block">
+        <Pagination page={Math.min(result.page, result.pageCount)} pageCount={result.pageCount} total={result.total} itemLabel={noun} buildHref={buildHref} keepScroll />
+      </div>
     </>
   );
 }
@@ -566,20 +572,6 @@ function statusHref(params: Record<string, unknown>, status: StatusView | null):
     url.set(key, String(value));
   }
   if (status) url.set("status", status);
-  const search = url.toString();
-  return search ? `/orders?${search}` : "/orders";
-}
-
-/** Same filters, page 1, `size` rows: "load more" on phones grows the first page. */
-function sizeHref(params: Record<string, unknown>, size: number): string {
-  const url = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (key === "page" || key === "size" || value === undefined) continue;
-    if (key === "view" && value === "list") continue;
-    if (key === "task" && value === "active") continue;
-    url.set(key, String(value));
-  }
-  if (size !== ORDERS_PAGE_SIZE) url.set("size", String(size));
   const search = url.toString();
   return search ? `/orders?${search}` : "/orders";
 }

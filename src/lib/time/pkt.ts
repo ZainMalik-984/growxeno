@@ -60,3 +60,19 @@ export function pktDaysSince(from: Date, now: number): number {
   const day = (ms: number) => Math.floor((ms + PKT_OFFSET_MS) / 86_400_000);
   return day(now) - day(from.getTime());
 }
+
+/** How long ago, in Pakistan calendar days: "Today", "1 day ago", "5 days ago". */
+export function daysAgoLabel(from: Date, now: number): string {
+  const days = pktDaysSince(from, now);
+  return days <= 0 ? "Today" : days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+/** What is left until a deadline, in Pakistan calendar days. */
+export function daysLeftLabel(deadline: Date, now: number): { label: string; overdue: boolean } {
+  const days = 0 - pktDaysSince(deadline, now);
+  const overdue = deadline.getTime() < now;
+  const count = Math.abs(days);
+  const unit = count === 1 ? "day" : "days";
+  if (days === 0) return { label: overdue ? "Overdue" : "Due today", overdue };
+  return { label: overdue ? `${count} ${unit} overdue` : `${count} ${unit} left`, overdue };
+}

@@ -29,6 +29,8 @@ export type OrderScope = { mode: "ALL" } | ({ mode: "ASSIGNED" } & AssignmentIde
 export type OrderListFilters = {
   page?: number;
   pageSize?: number;
+  /** Show every page up to `page`, not only that one (owner request, 2026-12-25). */
+  expand?: boolean;
   search?: string;
   status?: OrderStatus | OrderStatus[];
   source?: OrderSource;
@@ -274,8 +276,8 @@ export async function listOrders(
         { createdAt: filters.sort === "date" ? "asc" : "desc" },
         { id: filters.sort === "date" ? "asc" : "desc" },
       ],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      skip: filters.expand ? 0 : (page - 1) * pageSize,
+      take: filters.expand ? page * pageSize : pageSize,
     }),
   ]);
 
@@ -702,6 +704,8 @@ export type FlatOrderItemFilters = {
   itemStatus?: OrderItemStatus | OrderItemStatus[];
   page?: number;
   pageSize?: number;
+  /** Show every page up to `page`, not only that one (owner request, 2026-12-25). */
+  expand?: boolean;
 };
 
 export type FlatOrderItemRow = {
@@ -762,8 +766,13 @@ export async function listFlatOrderItems(
         service: { select: { name: true, category: { select: { name: true, imagePath: true } } } },
         outsourcedWorker: { select: { id: true, name: true } },
       },
-      orderBy: { createdAt: "desc" },
-      ...(options.limit != null ? { take: options.limit } : { take: pageSize, skip: (page - 1) * pageSize }),
+      // The id settles items created together, so a longer page starts with the same rows.
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(options.limit != null
+        ? { take: options.limit }
+        : filters.expand
+          ? { take: page * pageSize, skip: 0 }
+          : { take: pageSize, skip: (page - 1) * pageSize }),
     }),
     prisma.orderItem.count({ where }),
   ]);

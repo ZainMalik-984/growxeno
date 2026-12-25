@@ -3,7 +3,7 @@
 import { ArrowUpDown, Camera, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useState, useTransition } from "react";
 
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Input } from "@/components/ui/input";
@@ -64,7 +64,6 @@ export function OrderFilterBar({
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialSearch);
-  const isFirstRender = useRef(true);
 
   const currentQuery = searchParams.toString();
   const panelCount = PANEL_KEYS.filter((key) => searchParams.has(key)).length;
@@ -72,10 +71,8 @@ export function OrderFilterBar({
   const [expanded, setExpanded] = useState(panelCount > 0);
 
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
+    // Only a changed search goes back to page 1: arriving on a later page keeps it.
+    if (query.trim() === (searchParams.get("q") ?? "")) return;
     const timer = setTimeout(() => {
       const params = new URLSearchParams(currentQuery);
       const trimmed = query.trim();

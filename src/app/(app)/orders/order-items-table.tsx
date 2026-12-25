@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { Columns3, CheckCircle2, Eye, RotateCcw, XCircle } from "lucide-react";
+import { useState, useTransition, type ReactNode } from "react";
+import { CheckCircle2, Eye, RotateCcw, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/ui/status-dot";
@@ -9,6 +9,8 @@ import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
 import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { safeExternalHref } from "@/lib/orders/safe-href";
+import { daysAgoLabel, daysLeftLabel } from "@/lib/time/pkt";
+import { useNowMinute } from "@/components/ui/deadline";
 import { cn } from "@/lib/utils";
 import type { FlatOrderItemRow } from "@/lib/orders/queries";
 import { ProgressBar } from "@/components/ui/progress-bar";
@@ -29,26 +31,35 @@ function num(n: number | null): string {
   return n.toLocaleString();
 }
 
-type ColKey = "service" | "channel" | "status" | "assignee" | "start" | "current" | "completed" | "need" | "stop" | "assigned" | "deadline";
+type ColKey = "service" | "channel" | "status" | "assignee" | "assignedDays" | "start" | "current" | "completed" | "need" | "remaining" | "stop" | "deadline";
 
 const ALL_COLS: { key: ColKey; label: string }[] = [
   { key: "service",  label: "Service"  },
   { key: "channel",  label: "Channel"  },
   { key: "status",   label: "Status"   },
   { key: "assignee", label: "Assignee" },
+  { key: "assignedDays", label: "Assigned" },
   { key: "start",    label: "Start"    },
   { key: "current",   label: "Current"   },
   { key: "completed", label: "Completed" },
   { key: "need",      label: "Need"      },
+  { key: "remaining", label: "Remaining" },
   { key: "stop",     label: "Stop"     },
-  { key: "assigned", label: "Assigned" },
   { key: "deadline", label: "Deadline" },
 ];
 
-const DEFAULT_VISIBLE: ColKey[] = ["service", "channel", "status", "assignee", "current", "need", "stop", "deadline"];
+const DEFAULT_VISIBLE: ColKey[] = ["service", "channel", "status", "assignee", "assignedDays", "current", "need", "remaining", "stop", "deadline"];
 const LS_KEY = "orders-items-columns-v2";
 
-export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatOrderItemRow[]; canChangeStatus?: boolean }) {
+/** Still to deliver: nothing once done; unknown without a target and a count, or once cancelled. */
+function remainingOf(row: FlatOrderItemRow): number | null {
+  if (row.status === "CANCELLED" || row.targetCount == null) return null;
+  if (row.status === "DONE") return 0;
+  const count = row.currentCount ?? row.startingCount;
+  return count == null ? null : Math.max(0, row.targetCount - count);
+}
+
+export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { rows: FlatOrderItemRow[]; canChangeStatus?: boolean; footer?: ReactNode }) {
   const columns = useColumnSettings(LS_KEY, ALL_COLS, DEFAULT_VISIBLE);
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -62,20 +73,11 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
     });
   };
   const cols = columns.shown.map((key) => ALL_COLS.find((c) => c.key === key)!);
+  // Null on the server: the day counts appear once the page is live.
+  const now = useNowMinute();
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <ColumnPicker
-          columns={ALL_COLS}
-          settings={columns}
-          buttonClassName="inline-flex items-center gap-1.5 rounded-[8px] border border-zinc-200 bg-white px-3 py-1.5 text-[13px] font-medium text-zinc-700 shadow-[0_1px_1px_rgba(16,24,40,0.03)] transition hover:bg-zinc-50"
-        >
-          <Columns3 aria-hidden="true" className="size-3.5 text-zinc-400" />
-          Columns
-        </ColumnPicker>
-      </div>
-
       {rows.length === 0 ? (
         <Card className="border-zinc-200/80 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)]">
           <div className="flex flex-col items-center px-6 py-14 text-center">
@@ -86,16 +88,20 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
       ) : (
         <Card className={cn("border-zinc-200/80 overflow-hidden p-0 sm:p-0 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.12)]", PHONE_FLUSH)}>
           <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[13px] [&_td:first-child]:pl-5 [&_th:first-child]:pl-5">
               <thead>
                 <tr className="border-b border-zinc-100">
-                  <th className="pl-5 pr-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500">#</th>
                   {cols.map((c) => (
-                    <th key={c.key} className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                    <th key={c.key} className="px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
                       {c.label}
                     </th>
                   ))}
-                  <th className="pr-3 py-3"><span className="sr-only">Actions</span></th>
+                  {/* The column above the ⋯ menus holds the column button. */}
+                  <th className="sticky right-0 z-10 bg-white py-2 pl-2 pr-3 text-right">
+                    <span className="inline-flex align-middle">
+                      <ColumnPicker columns={ALL_COLS} settings={columns} />
+                    </span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -131,13 +137,12 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
                   ];
 
                   return (
-                    <tr key={row.id} className="hover:bg-zinc-50/60">
-                      <td className="whitespace-nowrap pl-5 pr-4 py-3 font-medium text-zinc-900">#{row.orderNumber}</td>
+                    <tr key={row.id} className="group hover:bg-zinc-50/60">
                       {cols.map((c) => {
                         switch (c.key) {
                           case "service":
                             return (
-                              <td key={c.key} className="px-4 py-3">
+                              <td key={c.key} className="px-3 py-3">
                                 <div className="flex items-center gap-2">
                                   {row.categoryImageUrl ? (
                                     <img src={row.categoryImageUrl} alt="" className="size-5 shrink-0 rounded-full object-cover" />
@@ -150,10 +155,10 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
                             );
                           case "channel":
                             return (
-                              <td key={c.key} className="px-4 py-3">
+                              <td key={c.key} className="px-3 py-3">
                                 {href ? (
-                                  <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline whitespace-nowrap">
-                                    {row.channelLink}
+                                  <a href={href} target="_blank" rel="noopener noreferrer" title={row.channelLink ?? undefined} className="block max-w-56 truncate text-indigo-600 hover:underline">
+                                    {row.channelLink?.replace(/^https?:\/\/(www\.)?/, "")}
                                   </a>
                                 ) : (
                                   <span className="text-zinc-400">—</span>
@@ -162,17 +167,17 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
                             );
                           case "status":
                             return (
-                              <td key={c.key} className="px-4 py-3">
+                              <td key={c.key} className="px-3 py-3">
                                 <StatusBadge tone={ITEM_STATUS_TONE[row.status]} label={ORDER_ITEM_STATUS_LABELS[row.status]} className="px-2 py-0.5" />
                               </td>
                             );
                           case "assignee":
-                            return <td key={c.key} className="px-4 py-3 text-zinc-700">{row.outsourcedWorker?.name ?? <span className="text-zinc-400">—</span>}</td>;
+                            return <td key={c.key} className="px-3 py-3 text-zinc-700">{row.outsourcedWorker?.name ?? <span className="text-zinc-400">—</span>}</td>;
                           case "start":
-                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(row.startingCount)}</td>;
+                            return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(row.startingCount)}</td>;
                           case "current":
                             return (
-                              <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">
+                              <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">
                                 <div className="flex flex-col gap-1">
                                   <span>{num(row.currentCount)}</span>
                                   {progress !== null && <ProgressBar percent={progress} className="w-16" />}
@@ -184,19 +189,37 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
                               row.currentCount != null && row.startingCount != null
                                 ? Math.max(0, row.currentCount - row.startingCount)
                                 : null;
-                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(completed)}</td>;
+                            return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(completed)}</td>;
                           }
                           case "need":
-                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(need)}</td>;
+                            return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(need)}</td>;
                           case "stop":
-                            return <td key={c.key} className="px-4 py-3 tabular-nums text-zinc-700">{num(row.targetCount)}</td>;
-                          case "assigned":
-                            return <td key={c.key} className="whitespace-nowrap px-4 py-3 text-zinc-700">{fmt(row.assignedAt)}</td>;
-                          case "deadline":
-                            return <td key={c.key} className="whitespace-nowrap px-4 py-3 text-zinc-700">{fmt(row.deadline)}</td>;
+                            return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(row.targetCount)}</td>;
+                          case "assignedDays":
+                            return (
+                              <td key={c.key} className="whitespace-nowrap px-3 py-3 tabular-nums text-zinc-700">
+                                {row.assignedAt ? (
+                                  <span title={fmt(row.assignedAt)}>{now === null ? "" : daysAgoLabel(row.assignedAt, now)}</span>
+                                ) : (
+                                  <span className="text-zinc-400">—</span>
+                                )}
+                              </td>
+                            );
+                          case "remaining":
+                            return <td key={c.key} className="px-3 py-3 font-medium tabular-nums text-zinc-900">{num(remainingOf(row))}</td>;
+                          case "deadline": {
+                            // A finished item has no days left to count: it shows the date.
+                            const finished = row.status === "DONE" || row.status === "CANCELLED";
+                            const left = row.deadline && !finished && now !== null ? daysLeftLabel(row.deadline, now) : null;
+                            return (
+                              <td key={c.key} className={cn("whitespace-nowrap px-3 py-3 tabular-nums text-zinc-700", left?.overdue && "font-medium text-red-600")}>
+                                {!row.deadline || finished ? fmt(row.deadline) : <span title={fmt(row.deadline)}>{left?.label ?? ""}</span>}
+                              </td>
+                            );
+                          }
                         }
                       })}
-                      <td className="py-3 pr-3 text-right">
+                      <td className="sticky right-0 bg-white py-3 pl-2 pr-3 text-right group-hover:bg-zinc-50">
                         <ActionMenu label={`Actions for item #${row.orderNumber}`} items={rowMenu} buttonClassName="size-7" />
                       </td>
                     </tr>
@@ -205,6 +228,7 @@ export function OrderItemsTable({ rows, canChangeStatus = false }: { rows: FlatO
               </tbody>
             </table>
           </div>
+          {footer}
         </Card>
       )}
       {confirmDoneRow && (

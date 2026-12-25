@@ -3,8 +3,8 @@
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, GripVertical } from "lucide-react";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Check, Columns3, GripVertical } from "lucide-react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -34,7 +34,7 @@ function read(storageKey: string): string | null {
   }
 }
 
-/** Saved order and visibility, with unknown columns dropped and new ones added at the end. */
+/** Saved order and visibility, with unknown columns dropped and new ones given their default place and visibility. */
 export function useColumnSettings<K extends string>(storageKey: string, columns: readonly ColumnDef<K>[], defaultVisible: readonly K[]) {
   // The server (and the first client render) use the defaults, so the markup matches.
   const raw = useSyncExternalStore(subscribe, () => read(storageKey), () => null);
@@ -43,11 +43,19 @@ export function useColumnSettings<K extends string>(storageKey: string, columns:
   let visible = new Set<K>(defaultVisible);
   try {
     const saved = raw ? (JSON.parse(raw) as { order?: unknown; visible?: unknown }) : null;
+    let added: K[] = [];
     if (Array.isArray(saved?.order)) {
       const known = saved.order.filter((key): key is K => keys.includes(key as K));
-      order = [...known, ...keys.filter((key) => !known.includes(key))];
+      added = keys.filter((key) => !known.includes(key));
+      // Each goes after the column that precedes it by default.
+      order = added.reduce((list, key) => {
+        const at = list.indexOf(keys[keys.indexOf(key) - 1]!) + 1;
+        return [...list.slice(0, at), key, ...list.slice(at)];
+      }, known);
     }
-    if (Array.isArray(saved?.visible)) visible = new Set(saved.visible.filter((key): key is K => keys.includes(key as K)));
+    if (Array.isArray(saved?.visible)) {
+      visible = new Set([...saved.visible.filter((key): key is K => keys.includes(key as K)), ...added.filter((key) => defaultVisible.includes(key))]);
+    }
   } catch {
     // A damaged value falls back to the defaults.
   }
@@ -82,20 +90,16 @@ const noSubscribe = () => () => {};
 const popoverSupported = () => typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype;
 
 /**
- * A button that opens the column list. The list uses the browser's popover
- * layer, so a short table's card never clips it.
+ * The icon button at the end of a table's header row, and the column list it
+ * opens. The list uses the browser's popover layer, so a short table's card
+ * never clips it.
  */
 export function ColumnPicker<K extends string>({
   columns,
   settings,
-  buttonClassName,
-  children,
 }: {
   columns: readonly ColumnDef<K>[];
   settings: ReturnType<typeof useColumnSettings<K>>;
-  buttonClassName?: string;
-  /** The button's content. */
-  children: ReactNode;
 }) {
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -155,9 +159,9 @@ export function ColumnPicker<K extends string>({
         aria-expanded={open}
         popoverTarget={supported ? id : undefined}
         onClick={supported ? undefined : () => setOpen((value) => !value)}
-        className={buttonClassName}
+        className="grid size-6 place-items-center rounded-[6px] text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
       >
-        {children}
+        <Columns3 aria-hidden="true" className="size-4" />
       </button>
       <div
         ref={panelRef}

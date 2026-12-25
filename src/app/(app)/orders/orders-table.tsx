@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Camera, CheckCircle2, ChevronDown, Columns3, ExternalLink, Eye, Globe, ListTree, MessageSquareText, RotateCcw, Trash2, X, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, RotateCcw, Trash2, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type CSSProperties, type ReactNode } from "react";
@@ -20,7 +20,7 @@ import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-
 import { changeOrderItemStatusAction, deleteOrderAction } from "@/lib/orders/actions";
 import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import type { OrderItemStatus } from "@/generated/prisma/client";
-import { pktDaysSince } from "@/lib/time/pkt";
+import { daysAgoLabel } from "@/lib/time/pkt";
 import { cn } from "@/lib/utils";
 import { ColumnPicker, useColumnSettings, type ColumnDef } from "./column-picker";
 
@@ -211,13 +211,7 @@ export function OrdersTable({
         <span className="col-span-2">Order</span>
         {columns.shown.map((key) => headers[key])}
         <span className="relative -my-1 justify-self-center">
-          <ColumnPicker
-            columns={available}
-            settings={columns}
-            buttonClassName="grid size-6 place-items-center rounded-[6px] text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <Columns3 aria-hidden="true" className="size-4" />
-          </ColumnPicker>
+          <ColumnPicker columns={available} settings={columns} />
         </span>
       </div>
       <ul aria-label="Orders" className="divide-y divide-zinc-100">
@@ -252,11 +246,10 @@ export function OrdersTable({
 function OrderAge({ orderId, date, className }: { orderId: string; date: Date | null; className: string }) {
   const now = useNowMinute();
   if (!date) return <span className={className}>—</span>;
-  // The server doesn't know "now": the text appears once the page is live.
-  const days = now === null ? null : pktDaysSince(date, now);
   return (
     <Link href={`/orders/${orderId}`} tabIndex={-1} title={dateFormat.format(date)} className={cn("relative", className)}>
-      <time dateTime={date.toISOString()}>{days === null ? "" : days <= 0 ? "Today" : days === 1 ? "1 day ago" : `${days} days ago`}</time>
+      {/* The server doesn't know "now": the text appears once the page is live. */}
+      <time dateTime={date.toISOString()}>{now === null ? "" : daysAgoLabel(date, now)}</time>
     </Link>
   );
 }

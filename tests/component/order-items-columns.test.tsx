@@ -1,0 +1,57 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { FlatOrderItemRow } from "@/lib/orders/queries";
+
+/** The Items tab's columns: what is left, how long it's been assigned, days to the deadline (2026-12-26). */
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/orders/actions", () => ({ changeOrderItemStatusAction: vi.fn() }));
+
+const { OrderItemsTable } = await import("@/app/(app)/orders/order-items-table");
+
+const DAY = 86_400_000;
+const row = {
+  id: "item-1",
+  orderId: "order-1",
+  orderNumber: 1,
+  serviceTitle: "Subscribers",
+  categoryImageUrl: null,
+  channelLink: null,
+  status: "PROCESSING",
+  outsourcedWorker: { id: "w1", name: "Zia" },
+  startingCount: 100,
+  currentCount: 400,
+  targetCount: 1100,
+  assignedAt: new Date(Date.now() - 3 * DAY),
+  deadline: new Date(Date.now() + 9 * DAY),
+} as unknown as FlatOrderItemRow;
+
+beforeEach(() => localStorage.clear());
+
+describe("Order items table columns", () => {
+  it("shows what is left, the days assigned and the days to the deadline", () => {
+    render(<OrderItemsTable rows={[row]} />);
+    expect(screen.getByRole("cell", { name: "700" })).toBeInTheDocument();
+    expect(screen.getByText("3 days ago")).toHaveAttribute("title");
+    expect(screen.getByText("9 days left")).toHaveAttribute("title");
+  });
+
+  it("counts an overdue item's days, and shows the date once it is done", () => {
+    const late = { ...row, deadline: new Date(Date.now() - 2 * DAY) };
+    const { unmount } = render(<OrderItemsTable rows={[late]} />);
+    expect(screen.getByText("2 days overdue")).toBeInTheDocument();
+    unmount();
+
+    render(<OrderItemsTable rows={[{ ...late, status: "DONE" }]} />);
+    expect(screen.queryByText(/overdue/)).toBeNull();
+    expect(screen.getByRole("cell", { name: "0" })).toBeInTheDocument();
+  });
+
+  it("adds the new columns to a saved choice without bringing hidden ones back", () => {
+    localStorage.setItem("orders-items-columns-v2", JSON.stringify({ order: ["service", "channel", "status", "assignee", "start", "current", "completed", "need", "stop", "assigned", "deadline"], visible: ["service", "deadline"] }));
+    render(<OrderItemsTable rows={[row]} />);
+    expect(screen.getAllByRole("columnheader").slice(0, -1).map((header) => header.textContent)).toEqual(["Service", "Assigned", "Remaining", "Deadline"]);
+  });
+});
