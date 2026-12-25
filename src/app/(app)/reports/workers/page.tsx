@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
 import { resolveReportRange } from "@/lib/reports/params";
@@ -18,6 +18,7 @@ export default async function WorkersReportPage({ searchParams }: PageProps<"/re
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Reports" }, { label: "Workers" }]} />
       <PageHeader
         title="Workers"
         description="Items finished in the range, open work right now, and — where you may see it — earned, paid and outstanding."

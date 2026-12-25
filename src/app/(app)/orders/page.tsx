@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Breadcrumbs } from "@/components/ui/page";
 import { formatPay } from "@/lib/finance/format-pay";
 import { WorkerTasksTable, type WorkerTaskRow } from "./worker-tasks-table";
 import { safeExternalHref } from "@/lib/orders/url-normalize";
@@ -240,8 +241,9 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   return (
     <>
       {/* Compact header (owner request, 2026-11-15): the title on the left, the List/Board switch and
-          New order on the right, no breadcrumb, description or count (the tabs already show those).
+          New order on the right, no description or count (the tabs already show those).
           List/Board are plain links (confirmed 2026-10-08), so the view is in the URL. */}
+      <Breadcrumbs items={[{ label: "Operations" }, { label: "Orders" }]} />
       <header className="mb-3 flex items-center justify-between gap-3">
         <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-zinc-900 md:text-xl">Orders</h1>
         <div className="flex items-center gap-2">

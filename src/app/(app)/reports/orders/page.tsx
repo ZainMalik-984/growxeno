@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { MetaList, PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, MetaList, PageHeader, Section } from "@/components/ui/page";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
 import { ORDER_STATUS_LABELS } from "@/lib/orders/state-machine";
@@ -20,6 +20,7 @@ export default async function OrdersReportPage({ searchParams }: PageProps<"/rep
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Reports" }, { label: "Orders" }]} />
       <PageHeader title="Orders" description="Orders created in the range, how they are doing, and how fast they are delivered." />
       <ReportRangeBar />
       <ClampNotice clamped={clamped} />

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { z } from "zod";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Pagination } from "@/components/ui/pagination";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -41,6 +41,7 @@ export default async function ExpensesPage({ searchParams }: PageProps<"/finance
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Finance" }, { label: "Expenses" }]} />
       <PageHeader
         title="Expenses"
         description="Recorded costs — optionally tied to an order, but always shown separately from revenue."

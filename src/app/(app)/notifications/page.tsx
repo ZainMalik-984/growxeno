@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { EmptyState, PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, EmptyState, PageHeader, Section } from "@/components/ui/page";
 import { requireActor } from "@/lib/auth/authorize";
 import { NOTIFICATION_EVENT_LABELS } from "@/lib/notifications/events";
 import { getEffectivePreferences, listNotifications } from "@/lib/notifications/queries";
@@ -31,6 +31,7 @@ export default async function NotificationsPage() {
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Overview" }, { label: "Notifications" }]} />
       <PageHeader
         title="Notifications"
         description="What you've been told about, and how you want to hear about it next time."

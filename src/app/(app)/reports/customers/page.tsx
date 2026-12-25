@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
 import { resolveReportRange } from "@/lib/reports/params";
@@ -20,6 +20,7 @@ export default async function CustomersReportPage({ searchParams }: PageProps<"/
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Reports" }, { label: "Customers" }]} />
       <PageHeader title="Customers" description="Customers who ordered in the range, and — where you may see it — what those orders were worth." />
       <ReportRangeBar />
       <ClampNotice clamped={clamped} />

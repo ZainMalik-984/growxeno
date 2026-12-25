@@ -21,6 +21,7 @@ vi.mock("@/lib/orders/actions", () => ({
 }));
 vi.mock("@/lib/youtube/actions", () => ({ refreshOrderItemStatsAction: vi.fn(async () => ({ ok: true, message: "" })) }));
 vi.mock("@/lib/team/actions", () => ({}));
+const postUpdate = vi.fn<(form: FormData) => Promise<{ ok: true; message: string }>>(async () => ({ ok: true, message: "" }));
 const getUpdates = vi.fn(async (input: { itemId: string }) => ({
   ok: true as const,
   thread: {
@@ -43,7 +44,7 @@ const getUpdates = vi.fn(async (input: { itemId: string }) => ({
 }));
 vi.mock("@/lib/order-updates/actions", () => ({
   getItemUpdatesAction: (input: { itemId: string }) => getUpdates(input),
-  postItemUpdateAction: vi.fn(),
+  postItemUpdateAction: (form: FormData) => postUpdate(form),
   requestScreenshotsAction: vi.fn(),
   requestWithdrawAction: vi.fn(),
 }));
@@ -177,11 +178,21 @@ describe("WorkerTasksTable", () => {
     expect(rejectTask).toHaveBeenLastCalledWith({ itemId: "item-1", reason: "Too busy" });
   });
 
-  it("completes a processing task after a confirm", async () => {
+  it("completes a counted task short of the target: posts the update, then records the full target", async () => {
     const user = userEvent.setup();
     render(<WorkerTasksTable rows={[row({ canAccept: false, canComplete: true, statusLabel: "Processing" })]} />);
     await user.click((await openMenu(user)).getByRole("menuitem", { name: /^Complete$/ }));
     expect(screen.getByRole("heading", { name: "Mark this task done?", hidden: true })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mark done", hidden: true }));
+    const form = postUpdate.mock.lastCall![0];
+    expect(form.get("count")).toBe("6000");
+    expect(changeStatus).toHaveBeenLastCalledWith({ itemId: "item-1", status: "DONE", forceComplete: true });
+  });
+
+  it("completes a task without a count after a plain confirm", async () => {
+    const user = userEvent.setup();
+    render(<WorkerTasksTable rows={[row({ canAccept: false, canComplete: true, statusLabel: "Processing", metricLabel: null, targetCount: null })]} />);
+    await user.click((await openMenu(user)).getByRole("menuitem", { name: /^Complete$/ }));
     await user.click(screen.getByRole("button", { name: /^Complete$/, hidden: true }));
     expect(changeStatus).toHaveBeenLastCalledWith({ itemId: "item-1", status: "DONE" });
   });

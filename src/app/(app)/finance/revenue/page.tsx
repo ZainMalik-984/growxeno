@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
 import { resolveStatsRange, type RangePreset } from "@/lib/daily-stats/date-ranges";
@@ -32,6 +32,7 @@ export default async function RevenuePage({ searchParams }: PageProps<"/finance/
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Finance" }, { label: "Revenue" }]} />
       <PageHeader title="Revenue" description="Recognized on Delivered, excluding refunded orders." />
       <FinanceRangeBar />
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
 
-import { MetaList, PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, MetaList, PageHeader, Section } from "@/components/ui/page";
 import { requirePermission } from "@/lib/auth/authorize";
 import { resolveStatsRange, type RangePreset } from "@/lib/daily-stats/date-ranges";
 import { formatCurrencyBreakdown } from "@/lib/finance/money";
@@ -43,6 +43,7 @@ export default async function FinanceOverviewPage({ searchParams }: PageProps<"/
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Finance" }, { label: "Overview" }]} />
       <PageHeader
         title="Finance"
         description="Revenue on delivery, worker cost from outsourced items, expenses, and profit — each shown per currency, never blended."

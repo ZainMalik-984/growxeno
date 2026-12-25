@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { requirePermission } from "@/lib/auth/authorize";
 
 export const metadata: Metadata = { title: "Communication" };
@@ -22,6 +22,7 @@ export default async function CommunicationPage() {
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Communication" }]} />
       <PageHeader
         title="Communication"
         description="Templates and message history. Email and WhatsApp sending are not wired up yet — no queue exists (docs/NOTIFICATIONS.md)."

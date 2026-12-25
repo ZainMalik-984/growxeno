@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireAllPermissions } from "@/lib/auth/authorize";
 import { formatPeriod, resolveReportRange } from "@/lib/reports/params";
@@ -16,6 +16,7 @@ export default async function ProfitReportPage({ searchParams }: PageProps<"/rep
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Reports" }, { label: "Profit" }]} />
       <PageHeader
         title="Profit"
         description="Revenue, outsourced worker cost and expenses per period, each shown separately per currency. A net figure appears only when a period is entirely in one currency — costs in a different currency are never netted against revenue."

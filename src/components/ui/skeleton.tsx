@@ -39,11 +39,10 @@ export function SkeletonCard({ className, children }: { className?: string; chil
   );
 }
 
-/** Breadcrumb, title and description, with an action on the right — the PageHeader layout. */
-export function SkeletonPageHeader({ breadcrumb = true, description = true, action = false, titleWidth = 160 }: { breadcrumb?: boolean; description?: boolean; action?: boolean; titleWidth?: number }) {
+/** Title and description, with an action on the right — the PageHeader layout. The breadcrumb lives in the app header. */
+export function SkeletonPageHeader({ description = true, action = false, titleWidth = 160 }: { description?: boolean; action?: boolean; titleWidth?: number }) {
   return (
     <>
-      {breadcrumb ? <Bone className="mb-4 hidden h-3 w-40 md:block" /> : null}
       <div className="mb-6 flex items-start justify-between gap-6">
         <div className="min-w-0 flex-1">
           <Bone className="h-7 rounded-[8px]" style={{ width: titleWidth }} />

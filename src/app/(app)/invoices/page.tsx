@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader } from "@/components/ui/page";
 import { requirePermission } from "@/lib/auth/authorize";
 import { InvoiceBuilder } from "./invoice-builder";
 
@@ -16,6 +16,7 @@ export default async function InvoicesPage() {
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Finance" }, { label: "Create Invoice" }]} />
       <PageHeader
         title="Create Invoice"
         description="Add the client and line items, check the preview, and download a branded PDF. Nothing is saved."

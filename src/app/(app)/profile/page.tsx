@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader } from "@/components/ui/page";
 import { requireActor } from "@/lib/auth/authorize";
 import { prisma } from "@/lib/db/prisma";
 import { ProfileForms } from "./profile-forms";
@@ -21,6 +21,7 @@ export default async function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-xl">
+      <Breadcrumbs items={[{ label: "Account" }, { label: "Profile" }]} />
       <PageHeader title="Profile" />
       <ProfileForms
         name={actor.user.fullName}

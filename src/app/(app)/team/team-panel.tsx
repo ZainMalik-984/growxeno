@@ -9,7 +9,7 @@ import { ShareStatusPill, WhatsAppLink } from "@/components/team/share-bits";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
-import { PageHeader, SURFACE_CLASS } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, SURFACE_CLASS } from "@/components/ui/page";
 import type { MemberShareView, TeamMemberView } from "@/lib/team/queries";
 import { addTeamMemberAction, getMemberWorkAction, setShareStatusAction, setTeamMemberActiveAction, updateTeamMemberAction } from "@/lib/team/actions";
 import { formatCount, shareDuration, shareMessage, unitOf } from "@/lib/team/rules";
@@ -36,6 +36,7 @@ export function TeamPanel({ members }: { members: TeamMemberView[] }) {
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Operations" }, { label: "My team" }]} />
       <PageHeader
         title="My team"
         description={

@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ChevronRight, Inbox } from "lucide-react";
+import { Inbox } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -11,36 +10,7 @@ import { cn } from "@/lib/utils";
  * one inventing its own wrapper. None of them draws a card.
  */
 
-export type Crumb = { label: string; href?: string };
-
-/** Restrained breadcrumbs. Small, muted, never visually dominant (Section 85). */
-export function Breadcrumbs({ items }: { items: readonly Crumb[] }) {
-  if (items.length === 0) return null;
-
-  return (
-    <nav aria-label="Breadcrumb" className="mb-3">
-      <ol className="flex flex-wrap items-center gap-1 text-xs text-ink-faint">
-        {items.map((item, index) => {
-          const isLast = index === items.length - 1;
-          return (
-            <li key={`${item.label}-${index}`} className="flex items-center gap-1">
-              {item.href && !isLast ? (
-                <Link href={item.href} className="hover:text-ink-muted hover:underline">
-                  {item.label}
-                </Link>
-              ) : (
-                <span className={cn(isLast && "text-ink-muted")} aria-current={isLast ? "page" : undefined}>
-                  {item.label}
-                </span>
-              )}
-              {!isLast ? <ChevronRight aria-hidden="true" className="size-3" /> : null}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
+export { Breadcrumbs, type Crumb } from "./breadcrumbs";
 
 export function PageHeader({
   title,

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, CircleCheck, Hourglass, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { Breadcrumbs } from "@/components/ui/page";
 import { buttonVariants } from "@/components/ui/button";
 import { PHONE_FLUSH } from "@/components/ui/card";
 import { DeadlineCountdown } from "@/components/ui/deadline";
@@ -80,6 +81,7 @@ export default async function DashboardPage() {
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Overview" }, { label: "Dashboard" }]} />
       <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <p className="text-[13px] text-zinc-500">{todayFormat.format(renderedAt)}</p>

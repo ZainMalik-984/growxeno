@@ -132,9 +132,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
 
   return (
     <>
-      <div className="hidden md:block">
-        <Breadcrumbs items={[{ label: "Operations" }, { label: "Orders", href: "/orders" }, { label: `#${order.orderNumber}` }]} />
-      </div>
+      <Breadcrumbs items={[{ label: "Operations" }, { label: "Orders", href: "/orders" }, { label: `#${order.orderNumber}` }]} />
 
       {/* ── Header: identity + status on the left, status actions on the right ── */}
       <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">

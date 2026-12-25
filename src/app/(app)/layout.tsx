@@ -50,7 +50,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       />
 
       <div className="min-h-dvh bg-zinc-100/60 lg:pl-sidebar">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b border-zinc-200/80 bg-white/85 px-4 backdrop-blur sm:px-6 lg:px-gutter">
+        {/* Left padding below lg clears the sidebar's fixed menu button. */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b border-zinc-200/80 bg-white/85 pl-14 pr-4 backdrop-blur sm:pr-6 lg:px-gutter">
+          {/* Each page's <Breadcrumbs> renders in here. */}
+          <div id="app-breadcrumbs" className="mr-auto min-w-0 flex-1" />
           <GlobalSearch />
           <NotificationBell
             initialUnreadCount={unreadCount}

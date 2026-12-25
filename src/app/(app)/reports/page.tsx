@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { MetaList, PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, MetaList, PageHeader, Section } from "@/components/ui/page";
 import { requirePermission } from "@/lib/auth/authorize";
 import { resolveReportRange } from "@/lib/reports/params";
 import { getMoneyMovementTotals } from "@/lib/reports/queries";
@@ -33,6 +33,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Reports" }]} />
       <PageHeader title="Reports" description="Every report takes a date range and is capped so it stays fast." />
       <ReportRangeBar />
       <ClampNotice clamped={clamped} />

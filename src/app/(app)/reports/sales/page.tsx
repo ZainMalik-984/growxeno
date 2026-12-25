@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requireAllPermissions } from "@/lib/auth/authorize";
 import { getSalesReport } from "@/lib/reports/queries";
@@ -19,6 +19,7 @@ export default async function SalesReportPage({ searchParams }: PageProps<"/repo
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Reports" }, { label: "Sales" }]} />
       <PageHeader title="Sales" description="Revenue recognized on delivery, excluding refunded orders — per currency, never blended." />
       <ReportRangeBar />
       <ClampNotice clamped={clamped} />

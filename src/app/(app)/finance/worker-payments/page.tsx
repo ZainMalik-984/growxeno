@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { z } from "zod";
 
-import { PageHeader, Section } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Pagination } from "@/components/ui/pagination";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
@@ -37,6 +37,7 @@ export default async function WorkerPaymentsPage({ searchParams }: PageProps<"/f
 
   return (
     <>
+      <Breadcrumbs items={[{ label: "Finance" }, { label: "Worker Payments" }]} />
       <PageHeader
         title="Worker Payments"
         description="A lump sum paid to a worker for everything completed since their last payment — not itemized per task."
