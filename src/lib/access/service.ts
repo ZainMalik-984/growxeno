@@ -35,6 +35,11 @@ export type { ServiceResult };
  *   anything", and the audit trail records a privilege escalation as routine
  *   maintenance. Administrators change each other's access.
  *
+ * NO ESCALATION — you can only hand out what you hold (2026-11-04, 2026-12-25)
+ *   Giving a role, inviting a user with one, allowing a permission, lifting a
+ *   deny, adding a permission to a role and setting someone's password all
+ *   require the actor to hold every permission involved.
+ *
  * SAFETY RULE 2 — no administrative lockout
  *   A change is rejected if it would leave the system with no active user
  *   holding users.edit or no active user holding roles.edit. Without this,
@@ -231,6 +236,9 @@ export async function setDirectPermission(
   if (!isKnownPermissionKey(permissionKey)) {
     return failure("Unknown permission.");
   }
+  if (effect === "ALLOW" && !actor.permissions.has(permissionKey)) {
+    return failure("You can't give a permission you don't have yourself.");
+  }
 
   return runGuarded(async (tx) => {
     const [user, permission] = await Promise.all([
@@ -296,6 +304,9 @@ export async function clearDirectPermission(
       select: { effect: true, user: { select: { fullName: true } } },
     });
     if (!existing) throw new ServiceRejection("There is no override to remove.");
+    if (existing.effect === "DENY" && !actor.permissions.has(permissionKey)) {
+      throw new ServiceRejection("You can't lift a block on a permission you don't have yourself.");
+    }
 
     await tx.userPermission.delete({
       where: { userId_permissionId: { userId, permissionId: permission.id } },
@@ -325,6 +336,9 @@ export async function setRolePermission(
 ): Promise<ServiceResult> {
   if (!isKnownPermissionKey(permissionKey)) {
     return failure("Unknown permission.");
+  }
+  if (granted && !actor.permissions.has(permissionKey)) {
+    return failure("You can't add a permission you don't have yourself to a role.");
   }
 
   return runGuarded(async (tx) => {
@@ -807,10 +821,18 @@ export async function createUser(
   const existingProfile = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existingProfile) return failure(`${email} is already a user.`);
 
+  // Checked before the invitation goes out.
   if (input.roleIds.length > 0) {
-    const matchingRoles = await prisma.role.count({ where: { id: { in: [...input.roleIds] } } });
-    if (matchingRoles !== input.roleIds.length) {
+    const roles = await prisma.role.findMany({
+      where: { id: { in: [...input.roleIds] } },
+      select: { name: true, permissions: { select: { permission: { select: { key: true } } } } },
+    });
+    if (roles.length !== input.roleIds.length) {
       return failure("One of the selected roles no longer exists.");
+    }
+    const tooStrong = roles.find((role) => role.permissions.some((p) => !actor.permissions.has(p.permission.key)));
+    if (tooStrong) {
+      return failure(`You can't give the ${tooStrong.name} role: it includes permissions you don't have yourself.`);
     }
   }
 

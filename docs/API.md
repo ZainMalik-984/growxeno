@@ -62,16 +62,16 @@ A key ending `.all` widens *which records*, not *whether* — see `docs/PERMISSI
 | --- | --- |
 | `assignRoleAction` | `users.edit` (only a role whose permissions the actor already holds, 2026-11-04) |
 | `removeRoleAction` | `users.edit` |
-| `setDirectPermissionAction` | `users.edit` |
-| `clearDirectPermissionAction` | `users.edit` |
-| `setRolePermissionAction` | `roles.edit` |
+| `setDirectPermissionAction` | `users.edit` — allowing needs the actor to hold that permission (2026-12-25) |
+| `clearDirectPermissionAction` | `users.edit` — lifting a deny needs the actor to hold that permission |
+| `setRolePermissionAction` | `roles.edit` — adding needs the actor to hold that permission |
 | `setUserActiveAction` | `users.edit` |
 | `updateEmployeeProfileAction` | `users.edit` — name, display name, job title, phone, WhatsApp, roles, active status and commission % in one save; not your own roles/status/commission; can only give a role whose permissions you hold; lockout-guarded. Email is read-only |
 | `createRoleAction` | `roles.create` |
 | `updateRoleAction` | `roles.edit` |
 | `duplicateRoleAction` | `roles.create` |
 | `deleteRoleAction` | `roles.delete` |
-| `createUserAction` | `users.create` |
+| `createUserAction` | `users.create` (only roles whose permissions the actor already holds, 2026-12-25) |
 | `setUserPasswordAction` | `users.edit`, and only for a user whose permissions the actor already holds (2026-12-25) — sets a user's password directly through Supabase (the user needs an auth account). An invite-pending account is activated at the same time. Audited. Validation problems come back as `fieldErrors` |
 | `resendEmployeeInviteAction` | `users.edit` — only while the invitation is still pending: replaces the auth account and sends a new invitation |
 
