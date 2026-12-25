@@ -70,7 +70,7 @@ export async function listCustomers(options: {
         phone: true,
         whatsappNumber: true,
         _count: { select: { orders: true } },
-        orders: { select: { orderDate: true }, orderBy: { orderDate: "desc" }, take: 1 },
+        orders: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
       },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * pageSize,
@@ -82,7 +82,7 @@ export async function listCustomers(options: {
     rows: customers.map(({ _count, orders, ...customer }) => ({
       ...customer,
       orderCount: _count.orders,
-      lastOrderAt: orders[0]?.orderDate ?? null,
+      lastOrderAt: orders[0]?.createdAt ?? null,
     })),
     total,
     page,
@@ -173,13 +173,13 @@ export async function getCustomerOrderStats(customerId: string): Promise<Custome
       _sum: { totalAmount: true },
       orderBy: { currency: "asc" },
     }),
-    prisma.order.aggregate({ where: { customerId }, _min: { orderDate: true }, _max: { orderDate: true } }),
+    prisma.order.aggregate({ where: { customerId }, _min: { createdAt: true }, _max: { createdAt: true } }),
   ]);
   return {
     orderCount,
     openCount,
     spent: spent.map((row) => ({ currency: row.currency, amount: (row._sum.totalAmount ?? 0).toString() })),
-    firstOrderAt: range._min.orderDate,
-    lastOrderAt: range._max.orderDate,
+    firstOrderAt: range._min.createdAt,
+    lastOrderAt: range._max.createdAt,
   };
 }

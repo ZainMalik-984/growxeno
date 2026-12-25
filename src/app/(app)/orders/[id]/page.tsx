@@ -7,8 +7,8 @@ import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { requirePermission } from "@/lib/auth/authorize";
+import { CustomerContactButton } from "@/components/customers/customer-contact";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
-import { DeadlineCountdown } from "@/components/ui/deadline";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Breadcrumbs, MetaList, Section } from "@/components/ui/page";
 import { StatusBadge, StatusDot } from "@/components/ui/status-dot";
@@ -30,7 +30,9 @@ import { AcceptItemsButton } from "../accept-items-button";
 import { OrderActivityFeed } from "./order-activity";
 import { OrderItemsPanel } from "./order-items-panel";
 import { OrderNotesButton } from "./order-notes-button";
+import { HeaderDue } from "./header-due";
 import { OrderDetailsCard } from "./order-details-card";
+import { OrderEditButton } from "./order-edit-button";
 import { OrderStatusActions } from "./order-status-actions";
 import { OrderStatusStepper } from "./order-status-stepper";
 import { isUuid } from "@/lib/validation/url-params";
@@ -40,6 +42,10 @@ export const metadata: Metadata = { title: "Order" };
 // An expense has a date, not a time: show the day as stored.
 const expenseDayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
+
+const HEADER_TITLE = "min-w-0 break-words text-xl font-semibold tracking-[-0.02em] text-zinc-900 sm:text-[22px]";
+// A fact beside the title, set off by a thin rule once there is room for one line.
+const HEADER_FACT = "sm:border-l sm:border-zinc-200 sm:pl-4";
 
 export default async function OrderDetailPage({ params, searchParams }: PageProps<"/orders/[id]">) {
   const actor = await requirePermission("orders.view");
@@ -129,32 +135,40 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
     <>
       <Breadcrumbs items={[{ label: "Operations" }, { label: "Orders", href: "/orders" }, { label: title }]} />
 
-      {/* ── Header: identity on the left, status actions on the right ── */}
-      <header className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="min-w-0 break-words text-xl font-semibold tracking-[-0.02em] text-zinc-900 sm:text-[22px]">{title}</h1>
-            {/* The progress bar below shows the status; workers don't get the bar. */}
-            {!visibility.orderDetails && !CALCULATED_ORDER_STATUSES.includes(order.status) ? (
-              <StatusBadge tone={ORDER_STATUS_TONE[order.status]} label={ORDER_STATUS_LABELS[order.status]} />
-            ) : null}
-            {/* Notes stay a top-left, open-when-needed button (confirmed directly,
-                2026-10-01) — now in the title row instead of fixed over the page. */}
-            {/* Internal notes are the team's (2026-11-12 access review). */}
-            {visibility.orderDetails ? <OrderNotesButton orderId={order.id} notes={order.internalNotes} canComment={canComment} /> : null}
-          </div>
-          {/* A worker sees only their own deadline (owner request, 2026-11-03). */}
-          {!visibility.orderDetails && order.deadline ? (
-            <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-zinc-500">
-              <span>Deadline</span>
-              <DeadlineCountdown deadline={order.deadline} finished={!isOpenOrder} />
-            </p>
+      {/* ── Header: who, how much and by when on the left, actions on the right ── */}
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5">
+          {order.customer ? (
+            <CustomerContactButton
+              customer={order.customer}
+              canOpenProfile={actor.permissions.has("customers.view")}
+              headingClassName={HEADER_TITLE}
+              className="break-words text-left font-semibold text-zinc-900 hover:text-indigo-600"
+            />
+          ) : (
+            <h1 className={HEADER_TITLE}>{title}</h1>
+          )}
+          {/* The progress bar below shows the status; workers don't get the bar. */}
+          {!visibility.orderDetails && !CALCULATED_ORDER_STATUSES.includes(order.status) ? (
+            <StatusBadge tone={ORDER_STATUS_TONE[order.status]} label={ORDER_STATUS_LABELS[order.status]} />
           ) : null}
+          {visibility.prices ? (
+            <span className={cn("text-sm font-semibold tabular-nums text-zinc-800", HEADER_FACT)}>
+              {order.totalAmount} {order.currency}
+            </span>
+          ) : null}
+          {/* For a worker this is their own deadline (owner request, 2026-11-03). */}
+          {order.deadline ? <HeaderDue deadline={order.deadline} finished={!isOpenOrder} className={HEADER_FACT} /> : null}
         </div>
 
-        {canChangeOrderStatus ? (
-          <OrderStatusActions orderId={order.id} status={order.status} />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Internal notes are the team's (2026-11-12 access review). */}
+          {canEdit ? (
+            <OrderEditButton variant="icon" order={order} fiverrAccounts={fiverrAccounts} canCreateCustomer={actor.permissions.has("customers.create")} />
+          ) : null}
+          {visibility.orderDetails ? <OrderNotesButton orderId={order.id} notes={order.internalNotes} canComment={canComment} /> : null}
+          {canChangeOrderStatus ? <OrderStatusActions orderId={order.id} status={order.status} /> : null}
+        </div>
       </header>
 
       {myPendingItemIds.length > 0 ? (

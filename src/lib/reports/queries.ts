@@ -330,7 +330,7 @@ export async function getCustomersReport(range: Range, includeMoney: boolean): P
       by: ["customerId"],
       where: { customerId: { not: null }, createdAt: { gte: range.start, lt: range.end } },
       _count: true,
-      _max: { orderDate: true },
+      _max: { createdAt: true },
       orderBy: { _count: { customerId: "desc" } },
       take: 100,
     }),
@@ -362,7 +362,7 @@ export async function getCustomersReport(range: Range, includeMoney: boolean): P
             customerId: o.customerId,
             name: info.get(o.customerId)?.name ?? "Unknown",
             orders: o._count,
-            lastOrderAt: o._max.orderDate,
+            lastOrderAt: o._max.createdAt,
             revenue: includeMoney ? (revenueOf.get(o.customerId) ?? {}) : null,
           },
         ]

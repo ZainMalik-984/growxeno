@@ -1,19 +1,17 @@
 "use client";
 
-import { ClipboardList, Pencil } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ClipboardList } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { CustomerContactButton } from "@/components/customers/customer-contact";
-import { Button } from "@/components/ui/button";
 import { DeadlineCountdown } from "@/components/ui/deadline";
 import { Card, CardHeader, PHONE_FLUSH } from "@/components/ui/card";
 import type { OrderDetail } from "@/lib/orders/queries";
 import { cn } from "@/lib/utils";
-import { OrderProfileForm } from "./order-profile-form";
+import { OrderEditButton } from "./order-edit-button";
 
 /**
- * Order details, read-only by default with an Edit switch (2026-11-03
- * redesign) — the page used to open on a tall always-editable form. Values
+ * Order details, read-only; Edit opens a popup (2026-12-25). Values
  * arrive already redacted for this actor (src/lib/orders/visibility.ts);
  * `showPrice` / `showParties` decide whether a row exists at all, so a hidden
  * value is never labelled on the page either.
@@ -48,8 +46,6 @@ export function OrderDetailsCard({
   /** For a worker: what they earn from this order, e.g. "250.00 PKR". */
   earningsLabel?: string | null;
 }) {
-  const [editing, setEditing] = useState(false);
-
   return (
     <Card className={cn("p-5 sm:p-6", PHONE_FLUSH)}>
       <CardHeader
@@ -57,24 +53,10 @@ export function OrderDetailsCard({
         tone="indigo"
         title="Order details"
         actions={
-          canEdit && !editing ? (
-            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-              <Pencil aria-hidden="true" />
-              Edit
-            </Button>
-          ) : undefined
+          canEdit ? <OrderEditButton variant="button" order={order} fiverrAccounts={fiverrAccounts} canCreateCustomer={canCreateCustomer} /> : undefined
         }
       />
 
-      {editing ? (
-        <OrderProfileForm
-          order={order}
-          fiverrAccounts={fiverrAccounts}
-          canEdit
-          canCreateCustomer={canCreateCustomer}
-          onDone={() => setEditing(false)}
-        />
-      ) : (
         <dl className="-mt-2 divide-y divide-zinc-100">
           {showOrderDetails ? (
           <>
@@ -116,7 +98,6 @@ export function OrderDetailsCard({
             </div>
           ) : null}
         </dl>
-      )}
     </Card>
   );
 }

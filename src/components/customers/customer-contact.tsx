@@ -61,15 +61,29 @@ export function CustomerContactLines({ customer, className }: { customer: Custom
  * The customer's name as a button that opens a small popup with their contact
  * details and a link to WhatsApp (and to the full customer page when allowed).
  */
-export function CustomerContactButton({ customer, canOpenProfile = false, className }: { customer: CustomerContact; canOpenProfile?: boolean; className?: string }) {
+export function CustomerContactButton({
+  customer,
+  canOpenProfile = false,
+  className,
+  headingClassName,
+}: {
+  customer: CustomerContact;
+  canOpenProfile?: boolean;
+  className?: string;
+  /** Makes the name the page's <h1>, with these classes. The popup stays outside it. */
+  headingClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
   const titleId = `customer-contact-${customer.id ?? customer.name}`;
+  const trigger = (
+    <button type="button" onClick={() => setOpen(true)} className={cn("text-right font-medium text-indigo-600 hover:underline", className)}>
+      {customer.name}
+    </button>
+  );
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn("text-right font-medium text-indigo-600 hover:underline", className)}>
-        {customer.name}
-      </button>
+      {headingClassName ? <h1 className={headingClassName}>{trigger}</h1> : trigger}
       {open ? (
         <Modal open onClose={() => setOpen(false)} labelledBy={titleId} className={cn(SHEET_CLASS, "sm:max-w-sm")}>
           <div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-5 py-4">

@@ -182,6 +182,8 @@ model Order {
   fiverrAccountId String?        @map("fiverr_account_id") @db.Uuid
   fiverrAccount   FiverrAccount? @relation(fields: [fiverrAccountId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
+  /// Not read: `createdAt` is the order date everywhere (2026-12-25). Editing
+  /// the date only ever changed `createdAt`.
   orderDate DateTime  @default(now()) @map("order_date") @db.Timestamptz(6)
   deadline  DateTime? @db.Timestamptz(6)
 

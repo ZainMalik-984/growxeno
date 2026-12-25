@@ -77,6 +77,7 @@ async function executeOrderCreation(
         source: "FIVERR",
         fiverrAccountId,
         externalReference: parsed.orderId,
+        createdAt: parsed.orderDate,
         orderDate: parsed.orderDate,
         deadline: parsed.deadline ?? undefined,
         status: "PENDING",
