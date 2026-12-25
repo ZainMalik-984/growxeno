@@ -31,7 +31,7 @@ export function LoadMoreOnScroll({ shown, total, nextHref, noun }: { shown: numb
   }, [hasMore, pending, nextHref, router]);
 
   return (
-    <div ref={sentinel} className="border-t border-zinc-100 px-4 py-4 text-center text-xs text-zinc-500 md:hidden" aria-live="polite">
+    <div ref={sentinel} className={`px-4 py-4 text-center text-xs text-zinc-500 md:hidden ${noun === "item" ? "border-t border-zinc-100" : ""}`} aria-live="polite">
       {!hasMore ? (
         <span>
           {total === 1 ? `1 ${noun}` : `All ${total} ${noun}s`} shown

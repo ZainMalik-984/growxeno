@@ -372,7 +372,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               showSort={visibility.orderDetails}
             />
 
-            <Card className={cn(SURFACE, "overflow-hidden p-0 sm:p-0", PHONE_FLUSH)}>
+            {/* On phones the orders are cards of their own, so the surface around them steps aside. */}
+            <Card className={cn(SURFACE, "overflow-hidden p-0 sm:p-0", tableRows.length === 0 ? PHONE_FLUSH : "max-md:overflow-visible max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none")}>
               {tableRows.length === 0 ? (
                 <ListEmpty
                   icon={Inbox}
@@ -392,7 +393,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                 />
               ) : (
                 <>
-                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: deadlineDirection, href: sortHref(params, deadlineDirection === null ? "deadline" : deadlineDirection === "deadline" ? "-deadline" : null) } : undefined} orderDateSort={visibility.orderDetails ? { direction: dateDirection, href: sortHref(params, dateDirection === null ? "date" : dateDirection === "date" ? "-date" : null) } : undefined} />
+                  <OrdersTable cards canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: deadlineDirection, href: sortHref(params, deadlineDirection === null ? "deadline" : deadlineDirection === "deadline" ? "-deadline" : null) } : undefined} orderDateSort={visibility.orderDetails ? { direction: dateDirection, href: sortHref(params, dateDirection === null ? "date" : dateDirection === "date" ? "-date" : null) } : undefined} />
                   <ListPager result={result!} shown={tableRows.length} noun="order" buildHref={buildHref} />
                 </>
               )}

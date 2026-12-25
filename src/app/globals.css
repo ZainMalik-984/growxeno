@@ -299,6 +299,26 @@
   color: var(--primary);
 }
 
+/* Phones: order cards ease into place as they scroll into view (owner request, 2026-12-25).
+   Decoration only: browsers without scroll timelines, and reduced motion, just show the cards. */
+@keyframes order-card-in {
+  from {
+    opacity: 0.25;
+    translate: 0 14px;
+    scale: 0.98;
+  }
+}
+
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .order-card {
+      animation: order-card-in auto linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+}
+
 @keyframes gx-fade-up {
   from {
     opacity: 0;

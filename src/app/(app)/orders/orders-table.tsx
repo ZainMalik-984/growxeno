@@ -121,6 +121,7 @@ export function OrdersTable({
   canDelete = false,
   deadlineSort,
   orderDateSort,
+  cards = false,
 }: {
   rows: OrdersTableRow[];
   showCustomer: boolean;
@@ -132,6 +133,8 @@ export function OrdersTable({
   deadlineSort?: { direction: "deadline" | "-deadline" | null; href: string };
   /** The same for the order date: oldest → newest → the default order. */
   orderDateSort?: { direction: "date" | "-date" | null; href: string };
+  /** Phones: each order as its own card, animated as it scrolls into view. */
+  cards?: boolean;
 }) {
   const available = COLUMNS.filter((column) =>
     column.key === "amount" ? showAmount : column.key === "orderDate" ? orderDateSort !== undefined || rows.some((row) => row.orderDate) : true,
@@ -214,7 +217,7 @@ export function OrdersTable({
           <ColumnPicker columns={available} settings={columns} />
         </span>
       </div>
-      <ul aria-label="Orders" className="divide-y divide-zinc-100">
+      <ul aria-label="Orders" className={cards ? "max-md:space-y-2.5 md:divide-y md:divide-zinc-100" : "divide-y divide-zinc-100"}>
         {rows.map((order) => (
           <OrderRow
             key={order.id}
@@ -222,6 +225,7 @@ export function OrdersTable({
             showCustomer={showCustomer}
             showAmount={showAmount}
             shown={columns.shown}
+            card={cards}
             open={expanded.has(order.id)}
             onToggle={() => toggle(order.id)}
             busy={busy}
@@ -272,6 +276,7 @@ function OrderRow({
   showCustomer,
   showAmount,
   shown,
+  card,
   open,
   onToggle,
   busy,
@@ -286,6 +291,7 @@ function OrderRow({
   showAmount: boolean;
   /** The desktop columns in view; phones always show the whole card. */
   shown: readonly ColumnKey[];
+  card: boolean;
   open: boolean;
   onToggle: () => void;
   busy: string | null;
@@ -296,6 +302,7 @@ function OrderRow({
   onExpand: () => void;
 }) {
   const router = useRouter();
+  const price = showAmount ? order.amountLabel : null;
   const hidden = (key: ColumnKey) => !shown.includes(key) && "md:hidden";
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleting, startDelete] = useTransition();
@@ -344,7 +351,14 @@ function OrderRow({
   ];
 
   return (
-    <li className={cn("relative transition-colors hover:bg-zinc-50/70", open && "bg-zinc-50/70")}>
+    <li
+      className={cn(
+        "relative transition-colors hover:bg-zinc-50/70",
+        open && "bg-zinc-50/70",
+        // Raised while in use, so its tooltip stays above the next card.
+        card && "order-card max-md:rounded-[14px] max-md:border max-md:border-zinc-200/80 max-md:bg-white max-md:shadow-[0_1px_2px_rgba(16,24,40,0.05),0_6px_16px_-10px_rgba(16,24,40,0.12)] max-md:focus-within:z-10 max-md:hover:z-10",
+      )}
+    >
       {deleteConfirm ? (
         <Modal open onClose={() => setDeleteConfirm(false)} labelledBy={`delete-order-${order.id}`} className={cn(SHEET_CLASS, "sm:max-w-sm")}>
           <div className="flex items-start justify-between gap-3 border-b border-zinc-100 px-5 py-4">
@@ -367,7 +381,7 @@ function OrderRow({
       ) : null}
       <Link href={`/orders/${order.id}`} className="absolute inset-0" aria-label={`Open order #${order.orderNumber}`} />
 
-      {/* One grid for every width, each cell placed for phones (name and deadline with price and status on the right, then services, channel and badges)
+      {/* One grid for every width, each cell placed for phones (name and status, with time left and age on the right; then services, channel and badges, price at the bottom)
           and for desktop (order, services, status, amount, deadline, menu; two text lines per row). */}
       <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 px-4 py-3.5 md:gap-y-0.5 md:py-2.5", GRID)}>
         {/* The ring circles the source icon, in front of the customer's name in the same column (owner request,
@@ -398,7 +412,7 @@ function OrderRow({
             onClick={onToggle}
             aria-expanded={open}
             aria-label={`${open ? "Hide" : "Show"} the items of order #${order.orderNumber}`}
-            className={cn("relative col-span-3 col-start-1 row-start-3 inline-flex min-w-0 max-w-full items-center gap-1.5 justify-self-start rounded-[6px] text-[13px] font-medium text-zinc-800 hover:text-indigo-700 max-md:mt-2 md:col-span-1 md:col-start-[var(--col-services)] md:row-start-1", hidden("services"))}
+            className={cn(!channel && price ? "col-span-1" : "col-span-3", "relative col-start-1 row-start-3 inline-flex min-w-0 max-w-full items-center gap-1.5 justify-self-start rounded-[6px] text-[13px] font-medium text-zinc-800 hover:text-indigo-700 max-md:mt-2 md:col-span-1 md:col-start-[var(--col-services)] md:row-start-1", hidden("services"))}
           >
             <ServiceLogo item={first} />
             <span className="truncate">{first.serviceTitle ?? first.serviceName}</span>
@@ -407,19 +421,23 @@ function OrderRow({
           </button>
         ) : null}
 
-        {/* Phones: price over status, top right (owner request, 2026-12-25); from md each has its own column. */}
-        {showAmount && order.amountLabel ? (
-          <span className={cn("col-start-2 row-start-1 self-end justify-self-end whitespace-nowrap text-[15px] font-semibold tracking-tight tabular-nums text-zinc-900 md:col-start-[var(--col-amount)] md:row-span-2 md:row-start-1 md:self-center md:text-[13px] md:tracking-normal", hidden("amount"))}>{order.amountLabel}</span>
-        ) : null}
         <StatusBadge
           tone={order.statusTone}
           label={order.statusLabel}
-          className={cn(
-            "col-start-2 justify-self-end px-2 py-0.5 md:col-start-[var(--col-status)] md:row-span-2 md:row-start-1 md:justify-self-start",
-            showAmount && order.amountLabel ? "row-start-2 self-start md:self-center" : "row-span-2 row-start-1 self-center",
-            hidden("status"),
-          )}
+          className={cn("col-start-1 row-start-2 ml-[46px] self-start justify-self-start px-2 py-0.5 md:col-start-[var(--col-status)] md:row-span-2 md:row-start-1 md:ml-0 md:self-center", hidden("status"))}
         />
+        {/* Phones: the price closes the card, on the last line it shares (owner request, 2026-12-25). */}
+        {price ? (
+          <span
+            className={cn(
+              "col-span-2 col-start-2 self-end justify-self-end whitespace-nowrap text-[15px] font-semibold tracking-tight tabular-nums text-zinc-900 md:col-span-1 md:col-start-[var(--col-amount)] md:row-span-2 md:row-start-1 md:self-center md:text-[13px] md:tracking-normal",
+              channel ? "row-start-4" : "row-start-3",
+              hidden("amount"),
+            )}
+          >
+            {price}
+          </span>
+        ) : null}
         {hasMeta ? (
           <div className="col-span-3 col-start-1 row-start-5 mt-1 flex min-w-0 flex-wrap items-center gap-1.5 md:col-span-1 md:col-start-1 md:row-start-2 md:mt-0 md:pl-[46px]">
             <UnreadBadge count={order.unreadUpdates ?? 0} onClick={openUnread} />
@@ -428,7 +446,7 @@ function OrderRow({
         ) : null}
 
         {channel ? (
-          <div className={cn("col-span-3 col-start-1 row-start-4 flex min-w-0 items-center gap-1.5 text-xs md:col-span-1 md:col-start-[var(--col-services)] md:row-start-2", hidden("services"))}>
+          <div className={cn(price ? "col-span-1" : "col-span-3", "col-start-1 row-start-4 flex min-w-0 items-center gap-1.5 text-xs md:col-span-1 md:col-start-[var(--col-services)] md:row-start-2", hidden("services"))}>
             <ChannelAnchor channel={channel} />
             {order.channels.length > 1 ? (
               <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-medium text-zinc-600" title={order.channels.slice(1).map((c) => c.label).join("\n")}>
@@ -438,15 +456,16 @@ function OrderRow({
           </div>
         ) : null}
 
-        {shown.includes("orderDate") ? (
+        {/* Phones show the age whatever the desktop columns are. */}
+        {order.orderDate || shown.includes("orderDate") ? (
           <OrderAge
             orderId={order.id}
             date={order.orderDate ?? null}
-            className="hidden justify-self-start whitespace-nowrap text-[13px] tabular-nums text-zinc-700 md:col-start-[var(--col-orderDate)] md:row-span-2 md:row-start-1 md:block"
+            className={cn("col-start-2 row-start-2 self-start justify-self-end whitespace-nowrap text-xs tabular-nums text-zinc-500 md:col-start-[var(--col-orderDate)] md:row-span-2 md:row-start-1 md:self-center md:justify-self-start md:text-[13px] md:text-zinc-700", hidden("orderDate"))}
           />
         ) : null}
 
-        <div className={cn("col-start-1 row-start-2 self-start justify-self-start pl-[46px] md:col-start-[var(--col-deadline)] md:row-span-2 md:row-start-1 md:self-center md:justify-self-end md:pl-0 md:text-right", hidden("deadline"))}>
+        <div className={cn("col-start-2 row-start-1 self-end justify-self-end text-right md:col-start-[var(--col-deadline)] md:row-span-2 md:row-start-1 md:self-center", hidden("deadline"))}>
           {order.deadline ? (
             <DeadlineCountdown deadline={order.deadline} finished={order.finished} showDate={false} hideMinutes />
           ) : (

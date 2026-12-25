@@ -64,11 +64,12 @@ describe("Orders table columns", () => {
     const { unmount } = render(<OrdersTable rows={[row]} showCustomer showAmount />);
     await user.click(screen.getByRole("button", { name: "Columns" }));
     await user.click(within(screen.getByRole("group", { name: "Columns" })).getByRole("checkbox", { name: "Order date" }));
-    expect(screen.queryByTitle("21 Dec 2026")).toBeNull();
+    // Hidden on desktop only: the phone card always shows the age.
+    expect(screen.getByTitle("21 Dec 2026")).toHaveClass("md:hidden");
     unmount();
 
     render(<OrdersTable rows={[row]} showCustomer showAmount />);
-    expect(screen.queryByTitle("21 Dec 2026")).toBeNull();
+    expect(screen.getByTitle("21 Dec 2026")).toHaveClass("md:hidden");
   });
 
   it("offers no Amount column to someone who may not see prices", async () => {
