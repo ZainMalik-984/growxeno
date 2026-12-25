@@ -13,8 +13,7 @@ and a fully dynamic role and permission system.
 > for the whole order. Orders carry the full state machine (Process Order, item-independent statuses,
 > normalized URL search, an admin-only escape hatch to flag a completed item back to Revision) and
 > assign work to an internal user or a distinct, login-less outsourced worker. Order **files** are
-> not built — no Supabase Storage bucket is configured in this project; a worker attaches their
-> deliverable as an Order Item link instead. Daily statistics are manually entered and never inferred
+> not built — no Supabase Storage bucket is configured in this project. Daily statistics are manually entered and never inferred
 > from Orders, by requirement. Finance computes a Worker's earned/paid/outstanding at read time from
 > Orders and payments — **never a stored balance** — and never sums across currencies (revenue is
 > typically USD; worker cost and expenses are typically PKR). Order cancellation supports paying an
@@ -65,8 +64,7 @@ invited.
   drives an Order Item's structured fields (no pricing tiers, and no per-buyer price override any
   more either — see the note above)
 - Orders: full lifecycle (Process Order, controlled status transitions, item status independent of
-  the order), assigned to an internal user or an outsourced worker, normalized Order Item links with
-  substring/domain search, server-side search/filter/pagination, an activity feed distinct from
+  the order), assigned to an internal user or an outsourced worker, server-side search/filter/pagination, an activity feed distinct from
   notes and from the audit log. One price for the whole order (not per item); an item against a
   metric-tagged service additionally takes a channel link and a target/current count. Source is
   Fiverr or External — a Fiverr order takes which of the business's own Fiverr accounts it came in on
@@ -88,7 +86,7 @@ invited.
 - Reports: sales, orders, workers, customers and profit for any date range (capped at a year),
   money always per currency and never blended, refunded orders excluded, money columns hidden without
   the matching finance permission
-- Global search (Ctrl/Cmd+K): orders (number, reference, item link), customers, workers,
+- Global search (Ctrl/Cmd+K): orders (number, reference), customers, workers,
   services, categories — by name, email, phone or reference, only what you may view, kept cheap by a
   2-character minimum, debounce, request cancellation, caching and trigram database indexes
 - Fiverr Accounts (post-Phase-10, not part of the original 10-phase spec): the business's own Fiverr

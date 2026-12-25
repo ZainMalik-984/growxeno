@@ -102,7 +102,6 @@ function row(overrides: Partial<WorkerTaskRow>): WorkerTaskRow {
       { label: "Total views", value: 99000 },
     ],
     statsAt: new Date(),
-    links: [],
     ...overrides,
   };
 }

@@ -22,7 +22,6 @@ import { test } from "@playwright/test";
  *   -> Create Customer                 (Phase 2)
  *   -> Create Order                    (Phase 4)
  *   -> Add Order Items                 (Phase 4)
- *   -> Add Order Item Links            (Phase 4)
  *   -> Assign Worker                   (Phase 4)
  *   -> Process Order                   (Phase 4)
  *   -> Worker opens assigned work      (Phase 5)

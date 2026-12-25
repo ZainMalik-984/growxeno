@@ -9,7 +9,6 @@ import {
   Clock,
   ExternalLink,
   Eye,
-  FileText,
   Hourglass,
   Link2,
   MessageSquareText,
@@ -115,7 +114,6 @@ export type WorkerTaskRow = {
   description: string | null;
   stats: { label: string; value: number | null }[] | null;
   statsAt: Date | null;
-  links: { id: string; href: string; label: string }[];
 };
 
 const numberFormat = new Intl.NumberFormat("en-US");
@@ -961,21 +959,6 @@ function TaskDetails({
         {task.description ? (
           <Fact icon={StickyNote} label="Note">
             <p className="whitespace-pre-wrap text-zinc-700">{task.description}</p>
-          </Fact>
-        ) : null}
-
-        {task.links.length > 0 ? (
-          <Fact icon={FileText} label="Other links">
-            <ul className="space-y-1">
-              {task.links.map((link) => (
-                <li key={link.id}>
-                  <a href={link.href} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-indigo-600 hover:underline">
-                    <span className="truncate">{link.label}</span>
-                    <ExternalLink aria-hidden="true" className="size-3 shrink-0" />
-                  </a>
-                </li>
-              ))}
-            </ul>
           </Fact>
         ) : null}
 

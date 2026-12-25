@@ -95,7 +95,6 @@ model User {
   /// assigned TO them, which is `assignedOrderItems` above (deprecated,
   /// see `OrderItem.workerId`'s doc comment). See `OrderItem.assignedById`.
   itemsAssignedByMe     OrderItem[]     @relation("OrderItemAssignedBy")
-  createdOrderItemLinks OrderItemLink[] @relation("OrderItemLinkCreatedBy")
   orderNotes            OrderNote[]     @relation("OrderNoteAuthor")
   orderActivity         OrderActivity[] @relation("OrderActivityActor")
 

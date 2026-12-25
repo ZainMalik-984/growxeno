@@ -115,7 +115,7 @@ check. This is a deliberate trade-off, recorded here because it is not obvious.
 | Audit | `audit_logs` | 1 — IMPLEMENTED |
 | CRM | `customers` — IMPLEMENTED. `buyers`, `buyer_contacts`, `buyer_pricing` existed 2026-09-15–28, removed entirely (owner-directed, post-Phase-10, see §12). No pricing-tier model either — removed earlier, see §12 | 2 |
 | Catalog | `categories`, `services` — IMPLEMENTED | 3 |
-| Orders | `outsourced_workers`, `orders`, `order_items`, `order_item_links`, `order_notes`, `order_activity`, `notification_outbox` — IMPLEMENTED; `order_files` — not built, no Storage bucket configured (see §12) | 4 |
+| Orders | `outsourced_workers`, `orders`, `order_items`, `order_notes`, `order_activity`, `notification_outbox` — IMPLEMENTED; `order_files` — not built, no Storage bucket configured (see §12) | 4 |
 | Statistics | `daily_stats` — IMPLEMENTED | 6 |
 | Finance | `expense_categories`, `expenses`, `worker_payments` — IMPLEMENTED. `buyer_payments` existed 2026-09-15–28, removed with Buyer (see §12). No `financial_transactions` table — see §12 point 18 | 7 |
 | Messaging | `notifications`, `notification_templates`, `notification_preferences`, `message_logs` — IMPLEMENTED; `notification_outbox` — IMPLEMENTED since Phase 4. Queue/dispatcher NOT built — see §8, §12 point 22 | 8 |
@@ -295,15 +295,8 @@ architectural commitments:
   stable page numbers are worth more than the cost. Keyset/cursor pagination for exports and any
   endpoint that walks the whole table. Sorting always includes `id` as a final tiebreaker so pages
   are deterministic.
-- **Order Item links** are a normalized table, `order_item_links`, not a text blob. Each row stores
-  `url` (original, preserved verbatim), `normalized_url`, `domain`, and `path`. Normalization
-  lowercases scheme and host, drops a default port and a single trailing slash, and **preserves path
-  case and query string**, because those are frequently meaningful. Matching modes: exact
-  (`normalized_url`), domain (`domain`, B-tree), substring/path fragment (`normalized_url` with a
-  `pg_trgm` GIN index). URLs supplied by users are never fetched by the server.
-- **Text search:** a `pg_trgm` GIN index on `order_item_links.normalized_url` for substring/domain
-  matching, added by hand to the migration (Prisma's schema DSL has no portable way to declare a
-  trigram index). Free-text search over order/customer/service/description/notes uses plain
+- **Text search:** `pg_trgm` GIN indexes, declared in the Prisma schema, back global search.
+  Free-text search over order/customer/service/description/notes uses plain
   `ILIKE` (`contains`, case-insensitive) — no `tsvector` column yet. That is a deliberate deferral,
   not an oversight: a generated `tsvector` is worth adding once real query volume and slow-query logs
   justify it, not speculatively (Section 32's "do not add expensive indexing blindly"). Indexes are
@@ -446,10 +439,8 @@ buried:
     `WORKER_ITEM_TRANSITIONS` (point 11 above); Phase 5 left that standing rather than reopening it
     for a literal reading of Section 44 — a worker who needs a revision uses Add Note instead. See
     `docs/ORDERS.md` §11.
-15. "Upload Files" (Section 44) has no Storage bucket to upload to (point 12 above). Until one
-    exists, `orders.files.upload` is exercised through the already-built `OrderItemLink`: an
-    assigned worker may add (never remove) a link on their own item, as the closest real substitute
-    for attaching a deliverable. See `docs/ORDERS.md` §9.
+15. "Upload Files" (Section 44) has no Storage bucket to upload to (point 12 above), so it is not
+    built.
 16. Daily Statistics' duplicate-entry rule (Section 51, docs/REQUIREMENTS.md D10) is **reject**, via
     a database unique constraint on `(user_id, stat_date)` — the same "answer the open question with
     the simplest defensible default, document it, make it a one-line change later" approach as D9

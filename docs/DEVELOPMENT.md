@@ -211,8 +211,8 @@ Never weaken a test to make it pass. A check that cannot run reports `NOT_RUN` w
   building Phase 2's Buyers/Customers — three E2E tests failed on this before the restart, not on a
   code bug.
 - **Any index Prisma's schema does not declare will be proposed for DROP by the next `migrate dev`.**
-  This bit three migrations (Phases 6, 7, 8) because the `pg_trgm` GIN index on
-  `order_item_links.normalized_url` was added by hand in SQL. **Resolved in Phase 9**: Prisma *can*
+  This bit three migrations (Phases 6, 7, 8) because a `pg_trgm` GIN index
+  had been added by hand in SQL. **Resolved in Phase 9**: Prisma *can*
   declare it, as `@@index([col(ops: raw("gin_trgm_ops"))], type: Gin, map: "...")` — no preview
   feature needed. That index and the 17 search indexes are now declared in `prisma/schema/*.prisma`,
   and `migrate dev` generates no `DROP INDEX` for them. Do the same for any new trigram index (never
@@ -281,7 +281,7 @@ Never weaken a test to make it pass. A check that cannot run reports `NOT_RUN` w
   `/\evil.com` leaves the site, and a tab or newline inside `/\t/evil.com` is stripped by URL parsers. Use
   `safeRedirectPath()` (`src/lib/auth/redirect.ts`) for every user-supplied redirect target.
 - **A stored URL rendered as an `href` must be restricted to `http:`/`https:`.** `new URL()` happily parses
-  `javascript:` and `data:`. `normalizeUrl` rejects them at save time and `safeExternalHref` guards the
+  `javascript:` and `data:`. `safeExternalHref` checks them at save time and again at
   render.
 - **Extensions belong in the `extensions` schema, not `public`.** PostgREST exposes every function in an
   exposed schema as `/rpc/<name>`; `pg_trgm` in `public` put 31 helper functions on the public API. The

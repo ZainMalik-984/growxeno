@@ -315,7 +315,7 @@ The unit of work (specification Section 24). Status is independent of the parent
 | `outsourced_worker_id` | FK → outsourced_workers, nullable, `ON DELETE SET NULL` | The only live assignment path since 2026-10-08 — see `worker_id` above |
 | `assigned_by` | FK → users, nullable, `ON DELETE SET NULL` (2026-10-08) | The Employee who performed the assignment ("put key assigned_by in order_item") — distinct from who does the work. Set whenever an assignment is made; not cleared on re-assignment (last-assignment record, not a history — `order_activity` covers the full history) |
 | `description`, `deadline` | both nullable | `description` also doubles as the free-text "note" alongside the metric fields below |
-| `channel_link` | text, nullable (post-Phase-10, 2026-09-27) | The client's channel. Only meaningful when `service.metric_type` is set — required by the service layer in that case. Validated http(s)-only, same rule as `order_item_links.url`, and never fetched by the server |
+| `channel_link` | text, nullable (post-Phase-10, 2026-09-27) | The client's channel. Only meaningful when `service.metric_type` is set — required by the service layer in that case. Validated http(s)-only and never fetched by the server |
 | `target_count` | integer, nullable (post-Phase-10) | How many of the metric are wanted (e.g. "1000 subscribers"). Required by the service layer when `service.metric_type` is set |
 | `current_count` | integer, nullable (post-Phase-10) | Where the channel stands right now. Optional even for a metric item — not always known at creation — and defaults to 0 |
 | `starting_count` | integer, nullable (2026-10-05) | Snapshot of `current_count` taken ONLY at creation — never touched by an edit or a progress update afterward. Lets the orders-list aggregate measure actual work done (`current - starting`) against what was actually asked for (`target - starting`), instead of restating a count the item already had before any work started — see `docs/ORDERS.md` §12 |
@@ -357,26 +357,6 @@ for the whole order; an Order Item has no price of its own. `Service.basePrice` 
 reference figure but no longer feeds an Order Item's price automatically (`BuyerPricing`, the other
 half of that old mechanism, was dropped entirely with Buyer — see the note above the `customers`
 section).
-
-### `order_item_links` (Phase 4)
-
-A normalized URL on an Order Item (specification Sections 25, 27, 133, 134) — a table, not a text
-field, so a URL substring or domain is a real index lookup, not a scan of a notes blob.
-
-| Field | Notes |
-| --- | --- |
-| `id` | uuid PK |
-| `order_item_id` | FK → order_items, `ON DELETE CASCADE` |
-| `url` | text — exactly what the user typed, verbatim. The server never fetches it |
-| `normalized_url` | text — lower-cased scheme/host, default port and one trailing slash dropped; path case and the query string preserved |
-| `domain` | varchar(255) |
-| `path` | text |
-| `label` | varchar(80), nullable, free text |
-| `created_by_id` | FK → users, nullable, `ON DELETE SET NULL` |
-
-Indexes: `order_item_id`, `domain`, and a GIN `pg_trgm` index on `normalized_url` (substring/path
-matching) — added by hand in the migration, since Prisma's schema DSL has no portable way to declare
-a trigram index. **Deletion:** hard delete.
 
 ### `order_notes` (Phase 4)
 
@@ -678,12 +658,8 @@ prisma/migrations/
 
 All seventeen are applied to the configured project, and `prisma migrate status` reports no drift.
 
-`20260916025241_add_orders` hand-adds one statement Prisma's schema DSL cannot express: a `pg_trgm`
-GIN index on `order_item_links.normalized_url` (specification Section 27's substring/domain search).
-Because Prisma has no record of it, **every subsequent migration that diffs the schema will propose
-dropping it** — which is exactly what `20260916223104_add_daily_statistics` did, silently, until
-`20260916223200` put it back, and what `20260917170005_add_finance` and `20260918141857_add_messaging`
-both proposed again (caught both times with `--create-only` before applying, and hand-edited out).
+Earlier phases hand-added a `pg_trgm` GIN index that Prisma had no record of, so **every later
+migration that diffed the schema proposed dropping it**.
 **Resolved in Phase 9** (`20260918230633_add_search_indexes_and_item_finished_at`): Prisma can
 declare a trigram index in the schema (`@@index([col(ops: raw("gin_trgm_ops"))], type: Gin, map: ...)`,
 no preview feature). The original index and the 17 new search indexes are now declared, and that
@@ -789,13 +765,6 @@ docs/NOTIFICATIONS.md §7); neither omission is forgotten scope.
 
 ### Two planned decisions worth stating early
 
-**`order_item_links` is a table, not a text field.** Specification Section 27 requires finding an
-order by a URL inside one of its items, with domain and substring matching. That is a `pg_trgm` GIN
-index on `normalized_url` plus a B-tree on `domain` — impossible against a notes blob.
-Normalization lowercases scheme and host and drops a default port and one trailing slash; it
-**preserves path case and the query string**, because those are frequently meaningful. The original
-`url` is always kept verbatim. User-supplied URLs are never fetched by the server.
-
 **`notification_outbox` is an addition to the Section 21 list.** Process Order must record
 notification intent durably inside the same transaction as the business change. Calling Redis or a
 provider inside that transaction would make order processing fail when a message queue is down.
@@ -860,7 +829,6 @@ for the exact current set):
 | `outsourced_workers` | `name`, `phone` |
 | `services`, `categories` | `name` |
 | `orders` | `external_reference` |
-| `order_item_links` | `normalized_url` (Phase 4 — the original, now declared too) |
 
 Verified with `EXPLAIN` under `SET LOCAL enable_seqscan = off`: each planner picks a `Bitmap Index Scan`
 on its trigram index (on tables this small Postgres would otherwise choose a sequential scan, which is
@@ -873,7 +841,7 @@ query — search is the query.
 Indexes are added **against real queries, in the phase that introduces them**, and justified here.
 Every index costs write throughput and storage. Current indexes are listed per model above; this
 section no longer carries a "planned candidates" list — the ones once named here (`orders(status,
-deadline)`, `orders(buyer_id, created_at DESC)`, `order_items(worker_id, status)`, the
-`order_item_links` trigram and domain indexes, `daily_stats(user_id, stat_date)`) all shipped with
+deadline)`, `orders(buyer_id, created_at DESC)`, `order_items(worker_id, status)`,
+`daily_stats(user_id, stat_date)`) all shipped with
 Phases 4 and 6. Add a new row here, against a real query, when the next phase needs one — do not
 add one speculatively.

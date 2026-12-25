@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreVertical, type LucideIcon } from "lucide-react";
+import { Check, MoreVertical, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
 import { cn } from "@/lib/utils";
@@ -26,6 +26,8 @@ export type ActionMenuItem =
       disabled?: boolean;
       /** A second, smaller line (e.g. why it's off). */
       hint?: string;
+      /** Makes the item one choice of a set; the chosen one is ticked. */
+      checked?: boolean;
     }
   | "separator";
 
@@ -42,12 +44,15 @@ export function ActionMenu({
   items,
   className,
   buttonClassName,
+  icon: TriggerIcon = MoreVertical,
 }: {
   /** Accessible name of the ⋯ button, e.g. "Actions for Subscribers". */
   label: string;
   items: ActionMenuItem[];
   className?: string;
   buttonClassName?: string;
+  /** Shown on the button instead of ⋯. */
+  icon?: LucideIcon;
 }) {
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -82,7 +87,7 @@ export function ActionMenu({
       setOpen(isOpen);
       if (isOpen) {
         place();
-        menu.querySelector<HTMLElement>("[role=menuitem]:not([aria-disabled=true])")?.focus();
+        menu.querySelector<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])")?.focus();
       }
     };
     // Place it before it shows (no flash in the corner), then again with its real height.
@@ -121,7 +126,7 @@ export function ActionMenu({
   }, [supported, open]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const all = Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]:not([aria-disabled=true])") ?? []);
+    const all = Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not([aria-disabled=true])") ?? []);
     const at = all.indexOf(document.activeElement as HTMLElement);
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -164,7 +169,7 @@ export function ActionMenu({
           buttonClassName,
         )}
       >
-        <MoreVertical aria-hidden="true" className="size-[18px]" />
+        <TriggerIcon aria-hidden="true" className="size-[18px]" />
       </button>
       <div
         ref={menuRef}
@@ -190,6 +195,7 @@ export function ActionMenu({
                 <span className="block">{item.label}</span>
                 {item.hint ? <span className="block text-[11px] font-normal leading-snug text-zinc-500">{item.hint}</span> : null}
               </span>
+              {item.checked ? <Check aria-hidden="true" className="ml-auto mt-px size-4 shrink-0 text-indigo-600" /> : null}
             </>
           );
           if (item.href && !item.disabled) {
@@ -211,7 +217,8 @@ export function ActionMenu({
             <button
               key={item.label}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+              aria-checked={item.checked}
               aria-disabled={item.disabled || undefined}
               onClick={() => {
                 if (item.disabled) return;

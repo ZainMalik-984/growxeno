@@ -2,7 +2,7 @@
 
 import { computeAssignmentCost } from "@/lib/orders/rate";
 import type { Workload } from "@/lib/outsourced-workers/workload";
-import { safeExternalHref } from "@/lib/orders/url-normalize";
+import { safeExternalHref } from "@/lib/orders/safe-href";
 import { SERVICE_METRIC_TYPE_LABELS, type ServiceMetricType } from "@/lib/services/metric-type";
 import { linkFieldFor, platformOf } from "@/lib/services/link-field";
 import { youtubeLinkProblem } from "@/lib/youtube/link";

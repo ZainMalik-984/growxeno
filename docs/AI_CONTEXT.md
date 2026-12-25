@@ -83,7 +83,7 @@ src/
                        (a Fiverr account's PayPal password), key from CREDENTIALS_ENCRYPTION_KEY
   generated/prisma/   generated client — gitignored, never hand-edited
 tests/
-  unit/               pure logic only: state machines, scopes, catalog invariants, slug, url-normalize
+  unit/               pure logic only: state machines, scopes, catalog invariants, slug, safe-href
   component/          jsdom, interactive components (e.g. sidebar filtering)
   e2e/                Playwright, against the live database; each spec creates and cleans up its own
                        timestamped rows; every spec `test.skip`s itself if E2E_ADMIN_*/SEED_ADMIN_*
@@ -103,7 +103,7 @@ folder with three files:
 | `actions.ts` | `"use server"`. Zod-validate → `authorizeAction("key")` → call the service → `revalidatePath`. Returns `{ok:true,...} \| {ok:false,error}`, never throws to the client. |
 
 A Server Action never calls Prisma directly; a service never reads cookies or calls
-`getCurrentActor()`. `src/lib/orders/state-machine.ts` and `url-normalize.ts` and
+`getCurrentActor()`. `src/lib/orders/state-machine.ts` and `safe-href.ts` and
 `date-ranges.ts` are the exception pattern: pure functions with no `server-only` import, because
 they need to be unit-testable without a database and are the single place a given decision
 (a legal status transition, a normalized URL, a day boundary) is made.
@@ -224,28 +224,10 @@ OrderItem         id, orderId→Order, serviceId→Service, categoryId (snapshot
                     confirmed directly 2026-09-27: "order price should be taken for the whole order
                     not for each item") — superseding §9's original D3 note that both were snapshots.
 
-OrderItemLink     id, orderItemId→OrderItem, url(verbatim, never fetched by the server), normalizedUrl
-                  (lower-cased scheme/host, default port and one trailing slash dropped, path case
-                  and query string preserved), domain, path, label?, createdById→User
-                  — a table, not a text field, because Section 27 needs domain/substring search: a
-                    pg_trgm GIN index on normalizedUrl plus a B-tree on domain (the trigram index is declared in the schema
-                    migration; Prisma's DSL can't declare a trigram index).
-
-OrderNote         id, orderId→Order, body, authorId→User            — internal, distinct from activity
-OrderActivity     id, orderId→Order, actorId?→User, actorLabel?(denormalised, survives a rename or an
-                  outsourced-worker actor with no User row), action, summary
-                  — the operational feed. Distinct from OrderNote AND from AuditLog (the security
-                    record) — three different things, never merged.
-NotificationOutbox  id, eventType, payload(JSONB), status, sentAt?, error?
-                  — durable notification INTENT written inside Process Order's transaction so an
-                    unreachable email/WhatsApp provider never fails the order change. No dispatcher
-                    drains it yet (Phase 8) — write-only until then.
 ```
 
 **Order Item files** (specification §63) are specified but **not built** — no Supabase Storage bucket
-is configured. Until it is, `orders.files.upload` is exercised through `OrderItemLink` instead: a
-worker assigned to an item may add (never remove) a link on it, as the closest real substitute — see
-`docs/ORDERS.md` §9/§11.
+is configured.
 
 ### `fiverr.prisma` — Fiverr accounts and gigs (post-Phase-10, 2026-09-27)
 
@@ -376,7 +358,6 @@ Order ─0:N─ Customer
 Order ─0:N─ FiverrAccount(only when source = FIVERR)
 Order ─1:N─ OrderItem ─N:1─ Service, ─N:1─ Category(snapshotted)
 OrderItem ─N:1─ User(workerId) XOR ─N:1─ OutsourcedWorker
-OrderItem ─1:N─ OrderItemLink
 Order ─1:N─ OrderNote(→User author), ─1:N─ OrderActivity(→User? actor)
 
 User ─1:N─ AuditLog(as actor), ─1:N─ OrderActivity(as actor), ─1:N─ OrderItem(as assigned worker)
@@ -391,7 +372,7 @@ Full detail, indexes, deletion policy per table, and the reasoning behind every 
 | Domain | Owns | Notable |
 | --- | --- | --- |
 | `access` | Users, Roles, Permissions UI (RBAC administration) | `getUserAccessDetail` powers the "effective access" view showing precedence source |
-| `orders` | Order, OrderItem, links, notes, activity, Process Order | `state-machine.ts`, `url-normalize.ts`, `date-ranges.ts` are pure; `queries.ts` folds combined item-level filters into ONE `items:{some:{...}}` clause so they match the *same* item |
+| `orders` | Order, OrderItem, notes, activity, Process Order | `state-machine.ts`, `safe-href.ts`, `date-ranges.ts` are pure; `queries.ts` folds combined item-level filters into ONE `items:{some:{...}}` clause so they match the *same* item |
 | `workers` | Internal Worker Dashboard/Profile (Phase 5) | `getMyWorkSummary()` is shared by the dashboard's "Your work" section and `/workers/[id]`; reads `OrderItem.workerId`, never `outsourcedWorkerId` |
 | `outsourced-workers` | Third-party worker CRUD | No scope split needed — an outsourced worker has no "self" to view their own profile |
 | `daily-stats` | Daily Statistics (Phase 6) | `date-ranges.ts` is pure (Today/7/30/90/custom); `service.ts` enforces the one business rule (reject a duplicate user+date) and writes audit rows for create/update/delete/bulk/copy; the Worker Profile page reads this domain directly for a 30-day summary |
@@ -545,7 +526,7 @@ Easy to get wrong by re-deriving from the specification's examples instead of fr
   `authorizeAuthenticatedAction()`); `tests/unit/api-doc.test.ts` fails otherwise, and also fails if a new
   action is not listed in `docs/API.md`.
 - **User-supplied redirects** go through `safeRedirectPath()`; **stored URLs** rendered as links must be
-  http(s) (`normalizeUrl` / `safeExternalHref`).
+  http(s) (`safeExternalHref`).
 - **Do not add a permissive RLS policy, a database view, or a function in `public`** without re-running
   `pnpm security:audit` — each is exposed on Supabase's public API. Keep extensions in `extensions`.
 - **`security:audit`, `security:secrets`, `pnpm audit --prod`** are the three re-checks; run the first after
@@ -580,9 +561,8 @@ Easy to get wrong by re-deriving from the specification's examples instead of fr
 - **Declare trigram indexes in the Prisma schema; never hand-add one.** A `pg_trgm` index added by
   hand in SQL is invisible to Prisma, so every later `migrate dev` proposes dropping it (this bit
   Phases 6, 7 and 8). Prisma can declare it: `@@index([col(ops: raw("gin_trgm_ops"))], type: Gin,
-  map: "table_col_trgm_idx")`. Since Phase 9 all 18 trigram indexes (the original
-  `order_item_links.normalized_url` plus 17 for global search) are declared that way and no
-  `DROP INDEX` is generated. Still read every generated `migration.sql` before applying it.
+  map: "table_col_trgm_idx")`. Since Phase 9 all trigram indexes are
+  declared that way and no `DROP INDEX` is generated. Still read every generated `migration.sql` before applying it.
 - **`prisma migrate dev` can fail on a migration that applied fine to the real project.** The Phase
   10 migration that moves `pg_trgm` into an `extensions` schema assumes that schema exists — true on
   Supabase, false on a fresh shadow database — so generating any LATER migration with `migrate dev`

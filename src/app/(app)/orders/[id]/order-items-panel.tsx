@@ -1,6 +1,5 @@
 "use client";
 
-import { safeExternalHref } from "@/lib/orders/url-normalize";
 import type { OrderItemStatus } from "@/generated/prisma/client";
 import {
   Ban,
@@ -9,7 +8,6 @@ import {
   CheckCircle2,
   Hourglass,
   ChevronRight,
-  Link2,
   MessageSquareText,
   Pencil,
   Trash2,
@@ -57,7 +55,6 @@ import { StatusBadge } from "@/components/ui/status-dot";
 import { CURRENCIES } from "@/lib/finance/money";
 import {
   addOrderItemAction,
-  addOrderItemLinkAction,
   assignOrderItemWorkerAction,
   reassignRemainderAction,
   cancelOrderItemWithAdjustedCostAction,
@@ -65,7 +62,6 @@ import {
   setItemWorkerPaidAction,
   changeOrderItemStatusAction,
   removeOrderItemAction,
-  removeOrderItemLinkAction,
   setOrderItemDeadlineAction,
   updateOrderItemAction,
 } from "@/lib/orders/actions";
@@ -192,7 +188,6 @@ export function OrderItemsPanel({
   canAssign,
   canChangeStatus,
   canViewAll,
-  canUploadOwn,
   showCosts,
   canMarkPaid = false,
   openUpdatesId = null,
@@ -212,8 +207,6 @@ export function OrderItemsPanel({
   canAssign: boolean;
   canChangeStatus: boolean;
   canViewAll: boolean;
-  /** `orders.files.upload` — a worker may attach a link to their own item even without `orders.edit`. */
-  canUploadOwn: boolean;
   /** False for an actor who may not see what workers are paid. */
   showCosts: boolean;
   /** `finance.worker_payments.manage`: may mark an item's worker pay as already paid (2026-11-18). */
@@ -226,7 +219,6 @@ export function OrderItemsPanel({
   const [dialogItemId, setDialogItemId] = useState<string | null | "new">(null);
   const [form, setForm] = useState(EMPTY_ITEM_FORM);
   const [error, setError] = useState<string | undefined>();
-  const [expandedLinks, setExpandedLinks] = useState<Set<string>>(new Set());
   const [cancelDialogItem, setCancelDialogItem] = useState<OrderItemRow | null>(null);
   const [assignDialogItem, setAssignDialogItem] = useState<OrderItemRow | null>(null);
   const [messageItemId, setMessageItemId] = useState<string | null>(null);
@@ -357,15 +349,6 @@ export function OrderItemsPanel({
     });
   };
 
-  const toggleLinks = (itemId: string) => {
-    setExpandedLinks((current) => {
-      const next = new Set(current);
-      if (next.has(itemId)) next.delete(itemId);
-      else next.add(itemId);
-      return next;
-    });
-  };
-
   const assignedCount = items.filter((item) => item.worker || item.outsourcedWorker).length;
 
   return (
@@ -413,7 +396,6 @@ export function OrderItemsPanel({
               );
               const asAssignedWorkerOnly = !canViewAll && isSelf;
               const canActorChangeThisItem = canChangeStatus && (canViewAll || isSelf);
-              const canAddLinkToThisItem = canEdit || (canUploadOwn && isSelf);
               // Updates thread (2026-11-11): the team on any item; the worker on their own unless cancelled.
               // A worker posts only once they've accepted (2026-11-12).
               const canPostUpdate = canViewAll || (canChangeStatus && isSelf && (item.status === "PROCESSING" || item.status === "REFILL" || item.status === "DONE"));
@@ -520,7 +502,6 @@ export function OrderItemsPanel({
                         if (canAssign && item.outsourcedWorker && item.status !== "DONE" && item.status !== "CANCELLED") {
                           menu.push({ label: "Message worker", icon: Send, onSelect: () => setMessageItemId(item.id) });
                         }
-                        menu.push({ label: `Links (${item.links.length})`, icon: Link2, onSelect: () => toggleLinks(item.id) });
                         for (const status of orderedNextStatuses) {
                           const action = workflowAction(item.status, status);
                           if (action.variant === "accent") continue;
@@ -576,10 +557,6 @@ export function OrderItemsPanel({
                     ) : null}
 
                     {item.stats && hasStatsToShow(item.stats) ? <ItemStatsPanel stats={item.stats} metricType={item.service.metricType} /> : null}
-
-                    {expandedLinks.has(item.id) ? (
-                      <ItemLinks itemId={item.id} links={item.links} canAdd={canAddLinkToThisItem} canRemove={canEdit} />
-                    ) : null}
                   </div>
 
                   {/* Footer: who and by when on one line, then the next step. */}
@@ -1536,107 +1513,6 @@ function CancelWithAdjustmentDialog({ item, onClose }: { item: OrderItemRow; onC
         </Button>
       </div>
     </Modal>
-  );
-}
-
-function ItemLinks({
-  itemId,
-  links,
-  canAdd,
-  canRemove,
-}: {
-  itemId: string;
-  links: readonly { id: string; url: string; domain: string; label: string | null }[];
-  canAdd: boolean;
-  canRemove: boolean;
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [url, setUrl] = useState("");
-  const [label, setLabel] = useState("");
-  const [error, setError] = useState<string | undefined>();
-
-  const addLink = () => {
-    startTransition(async () => {
-      const result = await addOrderItemLinkAction({ itemId, url, label: label || undefined });
-      if (result.ok) {
-        toast.success(result.message);
-        setUrl("");
-        setLabel("");
-        setError(undefined);
-        router.refresh();
-      } else {
-        setError(result.error);
-      }
-    });
-  };
-
-  const removeLink = (linkId: string) => {
-    startTransition(async () => {
-      const result = await removeOrderItemLinkAction({ linkId });
-      if (result.ok) {
-        toast.success(result.message);
-        router.refresh();
-      } else {
-        toast.error(result.error);
-      }
-    });
-  };
-
-  return (
-    <div className="mt-3 rounded-[12px] bg-zinc-50 p-3">
-      {links.length === 0 ? (
-        <p className="text-xs text-zinc-400">No links yet.</p>
-      ) : (
-        <ul className="space-y-1.5">
-          {links.map((link) => (
-            <li key={link.id} className="flex items-center justify-between gap-2 text-xs">
-              <span className="min-w-0 truncate">
-                {link.label ? <span className="text-zinc-500">{link.label}: </span> : null}
-                <a href={safeExternalHref(link.url) ?? undefined} target="_blank" rel="noreferrer noopener" className="text-zinc-700 hover:underline">
-                  {link.url}
-                </a>
-              </span>
-              {canRemove ? (
-                <button
-                  type="button"
-                  onClick={() => removeLink(link.id)}
-                  disabled={pending}
-                  className="shrink-0 text-zinc-400 hover:text-red-600"
-                >
-                  Remove
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {canAdd ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Input
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://example.com/project"
-            className="h-7 max-w-xs rounded-[6px] text-xs"
-          />
-          <Input
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder="Label (optional)"
-            className="h-7 max-w-32 rounded-[6px] text-xs"
-          />
-          <Button variant="secondary" size="sm" className="rounded-[6px]" onClick={addLink} disabled={pending || !url.trim()}>
-            Add link
-          </Button>
-        </div>
-      ) : null}
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-red-600">
-          {error}
-        </p>
-      ) : null}
-    </div>
   );
 }
 

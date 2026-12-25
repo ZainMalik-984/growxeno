@@ -10,7 +10,6 @@ import {
   acceptItemDelivery,
   setItemWorkerPaid,
   addOrderItem,
-  addOrderItemLink,
   addOrderNote,
   assignOrderItemWorker,
   cancelOrderItemWithAdjustedCost,
@@ -18,7 +17,6 @@ import {
   changeOrderStatus,
   createOrder,
   removeOrderItem,
-  removeOrderItemLink,
   updateOrder,
   setOrderItemDeadline,
   updateOrderItem,
@@ -424,46 +422,6 @@ export async function cancelOrderItemWithAdjustedCostAction(input: unknown): Pro
     note: parsed.data.note,
   });
   return result.ok ? { ok: true, message: "Item cancelled." } : { ok: false, error: result.error };
-}
-
-// ---------------------------------------------------------------------------
-// Order Item links
-// ---------------------------------------------------------------------------
-
-const addLinkSchema = z.object({
-  itemId: uuid,
-  url: z.url("Enter a valid URL, including https://."),
-  label: z.string().trim().max(80).optional(),
-});
-
-export async function addOrderItemLinkAction(input: unknown): Promise<ActionResult> {
-  const parsed = addLinkSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." };
-  }
-
-  // Two ways in: `orders.edit` (an editor, any item) or `orders.files.upload`
-  // (a worker attaching their own deliverable link — the service layer below
-  // restricts the latter to items the actor is actually assigned to).
-  const editAuth = await authorizeAction("orders.edit");
-  const auth = editAuth.ok ? editAuth : await authorizeAction("orders.files.upload");
-  if (!auth.ok) return { ok: false, error: auth.message };
-
-  const result = await addOrderItemLink(auth.actor, parsed.data.itemId, parsed.data);
-  return result.ok ? { ok: true, message: "Link added." } : { ok: false, error: result.error };
-}
-
-const linkIdSchema = z.object({ linkId: uuid });
-
-export async function removeOrderItemLinkAction(input: unknown): Promise<ActionResult> {
-  const parsed = linkIdSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "Invalid request." };
-
-  const auth = await authorizeAction("orders.edit");
-  if (!auth.ok) return { ok: false, error: auth.message };
-
-  const result = await removeOrderItemLink(auth.actor, parsed.data.linkId);
-  return result.ok ? { ok: true, message: "Link removed." } : { ok: false, error: result.error };
 }
 
 // ---------------------------------------------------------------------------

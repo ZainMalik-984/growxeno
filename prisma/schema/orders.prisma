@@ -21,8 +21,6 @@
 //     "if subscribers it would take the channel link, number of subscribers
 //     required, current subscribers, and a note" (the existing `description`
 //     field is that note).
-//   - OrderItemLink: normalized URLs for search (§25, §27, §133, §134) —
-//     a table, not a text field.
 //   - OrderNote: internal notes, distinct from activity (§62).
 //   - OrderActivity: the operational feed on an order — distinct from
 //     `audit_logs` (the security record) and from notes. Three different
@@ -296,8 +294,8 @@ model OrderItem {
 
   /// The client's channel, only meaningful when `service.metricType` is set
   /// — see the file header. Plain text, validated http(s)-only at the
-  /// service layer (never fetched by the server, same rule as
-  /// `OrderItemLink.url`) and rendered as a link the same safe way.
+  /// service layer (never fetched by the server) and only rendered as a link
+  /// when it is http(s) (`safeExternalHref`).
   channelLink   String? @map("channel_link") @db.Text
   /// How many of the metric are wanted (e.g. "1000 subscribers"). Required by
   /// the service layer whenever `service.metricType` is set.
@@ -373,7 +371,6 @@ model OrderItem {
   /// Why the last attempt failed, shown on the item. Cleared on success.
   statsError      String?   @map("stats_error") @db.VarChar(300)
 
-  links         OrderItemLink[]
   statSnapshots OrderItemStatSnapshot[]
   updates       OrderItemUpdate[]
   /// The assigned worker's private split among their own team (team.prisma).
@@ -424,40 +421,6 @@ model ServiceRate {
 
   @@unique([serviceId, outsourcedWorkerId])
   @@map("service_rates")
-}
-
-/// A normalized URL attached to an Order Item (specification Sections 25, 27,
-/// 133, 134) — a table, not a text field, because finding an order by a URL
-/// substring or domain needs an index a notes blob cannot offer.
-model OrderItemLink {
-  id          String    @id @default(uuid()) @db.Uuid
-  orderItemId String    @map("order_item_id") @db.Uuid
-  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-
-  /// Exactly what the user typed, preserved verbatim. The server never
-  /// fetches this URL.
-  url String @db.Text
-
-  /// Matching key: lower-cased scheme/host, default port and one trailing
-  /// slash dropped. Path case and the query string are preserved — both are
-  /// frequently meaningful. See docs/ORDERS.md §7.
-  normalizedUrl String @map("normalized_url") @db.Text
-  domain        String @db.VarChar(255)
-  path          String @db.Text
-
-  /// e.g. "Reference", "Delivery", "Repository" — free text, not a controlled list.
-  label String? @db.VarChar(80)
-
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  createdById String?  @map("created_by_id") @db.Uuid
-  createdBy   User?    @relation("OrderItemLinkCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
-
-  @@index([orderItemId])
-  @@index([domain])
-  // Trigram indexes for ILIKE '%q%' search (global search, docs/DATABASE.md). Declared here — with ops: raw("gin_trgm_ops") —
-  // so `migrate dev` no longer proposes dropping them.
-  @@index([normalizedUrl(ops: raw("gin_trgm_ops"))], type: Gin, map: "order_item_links_normalized_url_trgm_idx")
-  @@map("order_item_links")
 }
 
 enum StatSnapshotTrigger {

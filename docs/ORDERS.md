@@ -191,37 +191,23 @@ A dispatcher drains the outbox afterwards. This is why `notification_outbox` exi
 
 ## 7. Links
 
-Multiple links per item, in `order_item_links` — **a table, not a notes field**, because §27
-requires finding an order by a URL inside an item.
-
-| Column | Purpose |
-| --- | --- |
-| `url` | exactly what the user typed, preserved verbatim |
-| `normalized_url` | matching key |
-| `domain` | domain filter (B-tree) |
-| `path` | path-fragment matching |
-| `label` | "Reference", "Delivery", "Repository" |
-
-**Normalization** lowercases the scheme and host, drops a default port (`:80`/`:443`) and a single
-trailing slash. It **preserves path case and the query string** — both are frequently meaningful, and
-destroying them would break the search this table exists for.
-
-Matching modes: full URL, substring, domain, path fragment. Substring and path matching use a
-`pg_trgm` GIN index on `normalized_url`.
-
-**The server never fetches a user-supplied URL.**
+An item has one link, `order_items.channel_link`, entered when the item is added. Only `http:` and
+`https:` links are rendered as links (`safeExternalHref`). **The server never fetches a user-supplied URL.**
 
 ## 8. Search and filtering
 
 All server-side, in PostgreSQL. Never "fetch everything and filter in JavaScript".
 
 Searchable (§26): order id and number, customer name, worker name, service, category, contact email
-and phone, external reference, item description, **item links**, notes. (Buyer name was searchable
+and phone, external reference, item description, item link, notes. (Buyer name was searchable
 too, until Buyer was removed entirely, post-Phase-10.)
 
-Filters (§28): status, customer, worker, service, category, source, deadline, order date, created
-date, assigned/unassigned, overdue, due today, due this week, has links, link/domain, payment status,
-amount range, free text. (A Buyer filter existed until the same removal.)
+Filters on the Orders page (2026-12-25, owner request; narrower than §28): status tabs, free text,
+and behind the filter icon in the search box: source as tabs, Fiverr account, category, service,
+employee, outsourced worker and worker requests. `overdue`, `dueThisWeek` and `assigned=0` have no
+control: the dashboard links to them and they show as removable pills. Amount range is URL-only. The
+customer, assignment, link/domain, has-links and due-today filters were removed. Sorting: the
+Deadline column header on desktop; on phones a sort menu by order date or deadline, either way.
 
 **Combined item-level predicates match the same item.** `service = UX Design AND worker = Ahmed`
 returns orders having *one item* satisfying both — implemented as a single correlated `EXISTS`, not
@@ -237,10 +223,7 @@ Pagination is offset-based for operator list pages and keyset-based for exports.
 
 - **Files**: bytes in Supabase Storage, metadata in PostgreSQL. Upload size and MIME type validated;
   retrieval authorized and served through a short-lived signed URL. Attachable at order or item
-  level. **Not built** — no Storage bucket is configured (docs/ARCHITECTURE.md §12 point 12). Until
-  it is, `orders.files.upload` is exercised through Order Item Links (§7) instead: a worker holding
-  it may add (never remove) a link on an item they are assigned to, as the interim way to hand off a
-  deliverable — see `addOrderItemLink` in `src/lib/orders/service.ts`.
+  level. **Not built** — no Storage bucket is configured (docs/ARCHITECTURE.md §12 point 12).
 - **Notes**: internal, searchable, distinct from activity.
 - **Activity**: the operational feed on an order. Distinct again from `audit_logs`, which is the
   security record. Three different things; do not merge them.
@@ -255,8 +238,7 @@ Pagination is offset-based for operator list pages and keyset-based for exports.
 | Process | `orders.process` |
 | Change status | `orders.change_status` |
 | Add a note | `orders.comment` |
-| View files / add a link to your own item | `orders.files.view` / `orders.files.upload` |
-| Add or remove a link on any item | `orders.edit` |
+| View / upload files (not built) | `orders.files.view` / `orders.files.upload` |
 | View activity | `orders.activity.view` |
 | Export | `orders.export` |
 
@@ -274,7 +256,7 @@ by both surfaces below.
   5 most recently completed items.
 - **Actions**: "Start Work" and "Mark work complete" are the existing item status transitions
   (`WORKER_ITEM_TRANSITIONS` in `state-machine.ts`) — no new code, just spec-mapped labels. "Add
-  Note" is `orders.comment`. "Upload Files" is Order Item Links, per §9 above. "Request Revision" is
+  Note" is `orders.comment`. "Upload Files" is not built (§9). "Request Revision" is
   deliberately **not** a worker-triggerable status transition — `REVISION` stays reviewer/admin-only
   (`WORKER_ITEM_TRANSITIONS` excludes it), a decision already made in Phase 4 and left standing; a
   worker who needs a revision says so via a note instead.

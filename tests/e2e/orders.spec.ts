@@ -119,15 +119,6 @@ async function runOrderLifecycle(page: import("@playwright/test").Page, stamp: n
   await assignDialog.getByRole("button", { name: "Save assignment" }).click();
   await expect(page.getByText("Assignment updated.")).toBeVisible({ timeout: 30_000 });
 
-  // --- Add a link to the item ---
-  await page.getByRole("button", { name: /Links \(0\)/ }).click();
-  await page.getByPlaceholder("https://example.com/project").fill("https://example.com/e2e-project/");
-  await page.getByRole("button", { name: "Add link" }).click();
-  await expect(page.getByText("Link added.")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("link", { name: "https://example.com/e2e-project/" })).toBeVisible({
-    timeout: 30_000,
-  });
-
   // --- Statuses follow the items on their own (owner-directed rework,
   // 2026-11-03): assigning every item made the order Assigned; accepting
   // makes the item (and order) Processing; Done makes the order Completed.

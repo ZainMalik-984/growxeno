@@ -1,4 +1,4 @@
-import { safeExternalHref } from "@/lib/orders/url-normalize";
+import { safeExternalHref } from "@/lib/orders/safe-href";
 import { parseYoutubeLink, studioAnalyticsUrl, youtubeChannelUrl } from "@/lib/youtube/link";
 
 /**

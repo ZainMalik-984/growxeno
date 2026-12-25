@@ -52,7 +52,7 @@ export async function globalSearch(actor: Actor, rawTerm: string): Promise<Searc
       ? {}
       : { items: { some: assignedItemWhere({ userId: actor.user.id, outsourcedWorkerId: actor.outsourcedWorkerId }) } };
 
-  const [orders, linkOrders, customers, users, outsourced, services, categories] = await Promise.all([
+  const [orders, customers, users, outsourced, services, categories] = await Promise.all([
     can("orders.view")
       ? prisma.order.findMany({
           where: {
@@ -64,14 +64,6 @@ export async function globalSearch(actor: Actor, rawTerm: string): Promise<Searc
           },
           select: { id: true, orderNumber: true, externalReference: true, status: true },
           orderBy: { orderNumber: "desc" },
-          take,
-        })
-      : [],
-    // Item links need 3+ characters to be worth the trigram lookup.
-    can("orders.view") && q.length >= 3
-      ? prisma.orderItemLink.findMany({
-          where: { normalizedUrl: contains(q.toLowerCase()), orderItem: { order: scopeFilter } },
-          select: { normalizedUrl: true, orderItem: { select: { order: { select: { id: true, orderNumber: true } } } } },
           take,
         })
       : [],
@@ -114,9 +106,7 @@ export async function globalSearch(actor: Actor, rawTerm: string): Promise<Searc
 
   const hits: SearchResults = { ...empty };
 
-  const seenOrders = new Set<string>();
   for (const o of orders) {
-    seenOrders.add(o.id);
     hits.Orders.push({
       id: o.id,
       category: "Orders",
@@ -125,13 +115,6 @@ export async function globalSearch(actor: Actor, rawTerm: string): Promise<Searc
       href: `/orders/${o.id}`,
     });
   }
-  for (const link of linkOrders) {
-    const order = link.orderItem.order;
-    if (seenOrders.has(order.id)) continue;
-    seenOrders.add(order.id);
-    hits.Orders.push({ id: order.id, category: "Orders", title: `#${order.orderNumber}`, subtitle: `Link ${link.normalizedUrl}`, href: `/orders/${order.id}` });
-  }
-  hits.Orders = hits.Orders.slice(0, take);
 
   hits.Customers = customers.map((c) => ({
     id: c.id,

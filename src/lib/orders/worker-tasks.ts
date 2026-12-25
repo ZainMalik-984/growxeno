@@ -53,7 +53,6 @@ export type WorkerTask = {
   trackedStats: StatKey[];
   /** Latest public YouTube numbers for the link, when read. */
   stats: { subscribers: number | null; views: number | null; likes: number | null; comments: number | null; at: Date } | null;
-  links: { id: string; url: string; label: string | null }[];
   /** Posts in the task's updates thread (2026-11-11). */
   updateCount: number;
   /** The worker's screenshot request is waiting for the team. */
@@ -128,7 +127,6 @@ export async function listWorkerTasks(
         order: { select: { orderNumber: true } },
         service: { select: { name: true, metricType: true, trackedStats: true } },
         category: { select: { name: true, imagePath: true } },
-        links: { select: { id: true, url: true, label: true }, orderBy: { createdAt: "asc" } },
         _count: { select: { updates: true } },
         updates: { where: { isRequest: true, resolvedAt: null }, select: { id: true, requestType: true, authorLabel: true, body: true, createdAt: true }, take: 5 },
         statSnapshots: {
@@ -190,7 +188,6 @@ export async function listWorkerTasks(
               at: snapshot.takenAt,
             }
           : null,
-      links: item.links,
       updateCount: item._count.updates,
       hasOpenRequest: item.updates.some((u) => u.requestType === "SCREENSHOTS"),
       hasWithdrawRequest: item.updates.some((u) => u.requestType === "WITHDRAW"),

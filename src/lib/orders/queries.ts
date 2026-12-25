@@ -39,18 +39,19 @@ export type OrderListFilters = {
   outsourcedWorkerId?: string;
   serviceId?: string;
   categoryId?: string;
-  assigned?: "1" | "0";
+  /** "0": only orders with nobody assigned. */
+  assigned?: "0";
   overdue?: boolean;
-  dueToday?: boolean;
   dueThisWeek?: boolean;
-  hasLinks?: boolean;
   /** Orders with a screenshot request waiting for the team (2026-11-11). */
   screenshotRequests?: boolean;
-  linkQuery?: string;
   amountMin?: string;
   amountMax?: string;
-  /** Soonest deadline first, or latest first; orders without a deadline always last. Newest first when unset. */
-  sort?: "deadline" | "-deadline";
+  /**
+   * By deadline (soonest or latest first; orders without one always last) or by order date
+   * (`date` oldest first, `-date` newest first). Newest first when unset.
+   */
+  sort?: "deadline" | "-deadline" | "date" | "-date";
 };
 
 /**
@@ -143,18 +144,6 @@ function buildOrderListWhere(
   if (filters.categoryId) itemFilter.categoryId = filters.categoryId;
   if (filters.workerId) itemFilter.workerId = filters.workerId;
   if (filters.outsourcedWorkerId) itemFilter.outsourcedWorkerId = filters.outsourcedWorkerId;
-  if (filters.linkQuery) {
-    const q = filters.linkQuery.trim();
-    itemFilter.links = {
-      some: {
-        OR: [
-          { normalizedUrl: { contains: q, mode: "insensitive" } },
-          { domain: { contains: q, mode: "insensitive" } },
-        ],
-      },
-    };
-  }
-  if (filters.hasLinks) itemFilter.links = { ...itemFilter.links, some: { ...itemFilter.links?.some } };
   // Any request waiting for the team: screenshots or "can't continue" (2026-11-11).
   if (filters.screenshotRequests) itemFilter.updates = { some: { isRequest: true, resolvedAt: null } };
   const hasItemFilter = Object.keys(itemFilter).length > 0;
@@ -170,9 +159,7 @@ function buildOrderListWhere(
   if (filters.fiverrAccountId) and.push({ fiverrAccountId: filters.fiverrAccountId });
   if (filters.customerId) and.push({ customerId: filters.customerId });
 
-  if (filters.assigned === "1") {
-    and.push({ items: { some: { OR: [{ workerId: { not: null } }, { outsourcedWorkerId: { not: null } }] } } });
-  } else if (filters.assigned === "0") {
+  if (filters.assigned === "0") {
     and.push({ items: { none: { OR: [{ workerId: { not: null } }, { outsourcedWorkerId: { not: null } }] } } });
   }
 
@@ -183,10 +170,6 @@ function buildOrderListWhere(
     scope.mode === "ASSIGNED" ? { items: { some: { ...assignedItemWhere(scope), deadline: range } } } : { deadline: range };
   if (filters.overdue) {
     and.push({ ...deadlineMatch({ lt: new Date() }), status: { notIn: DONE_STATUSES } });
-  }
-  if (filters.dueToday) {
-    const { start, end } = todayRangePkt();
-    and.push(deadlineMatch({ gte: start, lt: end }));
   }
   if (filters.dueThisWeek) {
     const { start, end } = thisWeekRangePkt();
@@ -222,16 +205,6 @@ function buildOrderListWhere(
                 { worker: { fullName: { contains: search, mode: "insensitive" } } },
                 { outsourcedWorker: { name: { contains: search, mode: "insensitive" } } },
                 { channelLink: { contains: search, mode: "insensitive" } },
-                {
-                  links: {
-                    some: {
-                      OR: [
-                        { url: { contains: search, mode: "insensitive" } },
-                        { domain: { contains: search, mode: "insensitive" } },
-                      ],
-                    },
-                  },
-                },
               ],
             },
           },
@@ -295,9 +268,11 @@ export async function listOrders(
         _count: { select: { items: true } },
       },
       orderBy: [
-        ...(filters.sort ? [{ deadline: { sort: filters.sort === "deadline" ? ("asc" as const) : ("desc" as const), nulls: "last" as const } }] : []),
-        { createdAt: "desc" },
-        { id: "desc" },
+        ...(filters.sort === "deadline" || filters.sort === "-deadline"
+          ? [{ deadline: { sort: filters.sort === "deadline" ? ("asc" as const) : ("desc" as const), nulls: "last" as const } }]
+          : []),
+        { createdAt: filters.sort === "date" ? "asc" : "desc" },
+        { id: filters.sort === "date" ? "asc" : "desc" },
       ],
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -394,13 +369,6 @@ export async function listOrders(
   };
 }
 
-export type OrderItemLinkRow = {
-  id: string;
-  url: string;
-  domain: string;
-  label: string | null;
-};
-
 export type OrderItemRow = {
   id: string;
   service: { id: string; name: string; metricType: ServiceMetricType | null };
@@ -429,7 +397,6 @@ export type OrderItemRow = {
   deliveryAcceptedAt: Date | null;
   /** The worker's pay for this item is marked as already paid (2026-11-18). */
   workerPaidAt: Date | null;
-  links: OrderItemLinkRow[];
   /** Public YouTube stats for the link, null for other platforms (2026-11-10). */
   stats: ItemStats | null;
   /** Posts in the item's updates thread (2026-11-11). */
@@ -557,7 +524,6 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
           category: { select: { id: true, name: true, imagePath: true } },
           worker: { select: { id: true, fullName: true } },
           outsourcedWorker: { select: { id: true, name: true } },
-          links: { select: { id: true, url: true, domain: true, label: true }, orderBy: { createdAt: "asc" } },
           _count: { select: { updates: true } },
           updates: { where: { isRequest: true, resolvedAt: null }, select: { id: true, requestType: true, authorLabel: true, body: true, createdAt: true }, take: 5 },
           statsSourceId: true,
@@ -634,7 +600,6 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
       finishedAt: item.finishedAt,
       deliveryAcceptedAt: item.deliveryAcceptedAt,
       workerPaidAt: item.workerPaidAt,
-      links: item.links,
       updateCount: item._count.updates,
       hasOpenRequest: item.updates.some((u) => u.requestType === "SCREENSHOTS"),
       withdrawRequest: (() => {

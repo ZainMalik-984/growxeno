@@ -64,7 +64,6 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
   const canChangeOrderStatus = canChangeWholeOrderStatus((key) => actor.permissions.has(key));
   const canComment = actor.permissions.has("orders.comment");
   const canViewActivity = actor.permissions.has("orders.activity.view");
-  const canUploadOwn = actor.permissions.has("orders.files.upload");
   const needsItemPickers = canCreateItems || canEdit;
   const canViewFinancials = actor.permissions.has("finance.revenue.view") || actor.permissions.has("finance.profit.view");
   const canViewExpenses = actor.permissions.has("finance.expenses.view");
@@ -224,7 +223,6 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
               canAssign={canAssign}
               canChangeStatus={canChangeStatus}
               canViewAll={canViewAll}
-              canUploadOwn={canUploadOwn}
               showCosts={visibility.costs}
               canMarkPaid={actor.permissions.has("finance.worker_payments.manage")}
               openUpdatesId={openUpdatesId}

@@ -44,7 +44,7 @@ to `/login` by the proxy and refused again by the handler itself.
 
 ## Server Actions
 
-140 actions across 19 files. "Requires" is the permission key checked before any data is touched.
+138 actions across 19 files. "Requires" is the permission key checked before any data is touched.
 A key ending `.all` widens *which records*, not *whether* — see `docs/PERMISSIONS.md` §3.
 
 ### Authentication — `src/lib/auth/actions.ts`
@@ -130,8 +130,6 @@ removed entirely along with `src/lib/buyers/*`, post-Phase-10 (2026-09-28, owner
 | `cancelOrderItemWithAdjustedCostAction` | `orders.change_status` |
 | `rejectTaskAction` | `orders.change_status`, then only the item's assigned worker, and only before accepting: unassigns the task (no worker, no cost), notifies the team with the optional reason (2026-11-12) |
 | `reassignRemainderAction` | `orders.assign` and `orders.create` — a worker said they can't continue (open "WITHDRAW" request): in one transaction marks their item completed with its target cut to what was delivered (cancelled if nothing was), paid for that part, creates a new item with the same service, link, links and deadline starting where the old one stopped, assigns it to another active worker, closes the request and notifies everyone on the order; then emails / prepares WhatsApp for the new worker (2026-11-11) |
-| `addOrderItemLinkAction` | `orders.edit`, `orders.files.upload` |
-| `removeOrderItemLinkAction` | `orders.edit` |
 | `addOrderNoteAction` | `orders.comment` |
 | `deleteOrderAction` | `orders.delete` — permanently deletes the order. Audited |
 

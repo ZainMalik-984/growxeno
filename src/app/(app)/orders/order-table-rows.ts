@@ -7,7 +7,7 @@ import { aggregateProgress } from "@/lib/orders/progress";
 import type { OrderListItemRow, OrderListRow } from "@/lib/orders/queries";
 import { CLOSED_ORDER_STATUSES, deriveOrderStatus, ORDER_ITEM_STATUS_LABELS, ORDER_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { ITEM_STATUS_TONE, ORDER_STATUS_TONE } from "@/lib/orders/status-tone";
-import { safeExternalHref } from "@/lib/orders/url-normalize";
+import { safeExternalHref } from "@/lib/orders/safe-href";
 import { earliest, redactOrderListItems, type OrderVisibility } from "@/lib/orders/visibility";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { orderSourceInfo } from "@/lib/orders/source-info";

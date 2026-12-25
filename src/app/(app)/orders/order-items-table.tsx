@@ -23,7 +23,7 @@ import { StatusBadge } from "@/components/ui/status-dot";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
 import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
-import { safeExternalHref } from "@/lib/orders/url-normalize";
+import { safeExternalHref } from "@/lib/orders/safe-href";
 import { cn } from "@/lib/utils";
 import type { FlatOrderItemRow } from "@/lib/orders/queries";
 import { ProgressBar } from "@/components/ui/progress-bar";

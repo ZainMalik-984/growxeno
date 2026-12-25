@@ -25,7 +25,7 @@ import {
   ORDER_ITEM_STATUS_LABELS,
   ORDER_STATUS_LABELS,
 } from "./state-machine";
-import { normalizeUrl, safeExternalHref } from "./url-normalize";
+import { safeExternalHref } from "./safe-href";
 import { linkFieldFor, platformOf } from "@/lib/services/link-field";
 import { youtubeLinkProblem } from "@/lib/youtube/link";
 import { serviceLabel } from "@/lib/services/label";
@@ -1137,84 +1137,6 @@ export async function cancelOrderItemWithAdjustedCost(
 }
 
 // ---------------------------------------------------------------------------
-// Order Item links (specification Sections 25, 27, 133, 134)
-// ---------------------------------------------------------------------------
-
-export async function addOrderItemLink(
-  actor: Actor,
-  orderItemId: string,
-  input: { url: string; label?: string },
-): Promise<ServiceResult<{ id: string }>> {
-  let normalized: ReturnType<typeof normalizeUrl>;
-  try {
-    normalized = normalizeUrl(input.url);
-  } catch {
-    return failure("Enter a valid http or https URL, including https://.");
-  }
-
-  return runTransaction(async (tx) => {
-    const item = await tx.orderItem.findUnique({
-      where: { id: orderItemId },
-      select: { orderId: true, workerId: true, order: { select: { orderNumber: true } } },
-    });
-    if (!item) throw new ServiceRejection("That item no longer exists.");
-
-    // Without `orders.edit`, an actor can only attach a link (their
-    // deliverable, standing in for the file upload Section 44 asks for —
-    // there is no Storage bucket, see docs/ARCHITECTURE.md §12 point 12) to
-    // an item they are themselves assigned to, never someone else's.
-    if (!actor.permissions.has("orders.edit") && item.workerId !== actor.user.id) {
-      throw new ServiceRejection("You can only add links to items assigned to you.");
-    }
-
-    const link = await tx.orderItemLink.create({
-      data: {
-        orderItemId,
-        url: input.url.trim(),
-        normalizedUrl: normalized.normalizedUrl,
-        domain: normalized.domain,
-        path: normalized.path,
-        label: input.label?.trim() || null,
-        createdById: actor.user.id,
-      },
-      select: { id: true },
-    });
-
-    await logActivity(
-      tx,
-      item.orderId,
-      actor,
-      "order_item.link_added",
-      `Added a link to order #${item.order.orderNumber}`,
-    );
-
-    return { id: link.id };
-  });
-}
-
-export async function removeOrderItemLink(actor: Actor, linkId: string): Promise<ServiceResult> {
-  return runTransaction(async (tx) => {
-    const link = await tx.orderItemLink.findUnique({
-      where: { id: linkId },
-      select: {
-        orderItemId: true,
-        orderItem: { select: { orderId: true, order: { select: { orderNumber: true } } } },
-      },
-    });
-    if (!link) throw new ServiceRejection("That link no longer exists.");
-
-    await tx.orderItemLink.delete({ where: { id: linkId } });
-    await logActivity(
-      tx,
-      link.orderItem.orderId,
-      actor,
-      "order_item.link_removed",
-      `Removed a link from order #${link.orderItem.order.orderNumber}`,
-    );
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Order notes (specification Section 62) — distinct from activity
 // ---------------------------------------------------------------------------
 
@@ -1306,7 +1228,6 @@ export async function reassignRemainder(
         order: { select: { orderNumber: true, deadline: true } },
         service: { select: { name: true, metricType: true, category: { select: { name: true } } } },
         outsourcedWorker: { select: { name: true, userId: true } },
-        links: { select: { url: true, normalizedUrl: true, domain: true, path: true, label: true } },
       },
     });
     if (!item) throw new ServiceRejection("That item no longer exists.");
@@ -1364,7 +1285,6 @@ export async function reassignRemainder(
         assignedAt: newAssignedAt,
         workerCost: cost,
         workerCostCurrency: costCurrency,
-        links: { create: item.links.map((link) => ({ url: link.url, normalizedUrl: link.normalizedUrl, domain: link.domain, path: link.path, label: link.label })) },
       },
       select: { id: true },
     });

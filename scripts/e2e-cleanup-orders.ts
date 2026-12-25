@@ -58,7 +58,6 @@ async function main() {
       await prisma.notification.deleteMany({ where: { entityType: "Order", entityId: order.id } });
       await prisma.orderActivity.deleteMany({ where: { orderId: order.id } });
       await prisma.orderNote.deleteMany({ where: { orderId: order.id } });
-      await prisma.orderItemLink.deleteMany({ where: { orderItem: { orderId: order.id } } });
       await prisma.orderItem.deleteMany({ where: { orderId: order.id } });
       await prisma.order.delete({ where: { id: order.id } });
     }

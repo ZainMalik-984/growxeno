@@ -217,17 +217,22 @@ describe("Orders list", () => {
 });
 
 describe("Order filters on a phone", () => {
-  const pickers = { customers: [], workers: [], outsourcedWorkers: [], services: [], categories: [] };
+  const pickers = { workers: [], outsourcedWorkers: [], services: [], categories: [] };
 
-  it("opens a sheet with the quick filters and applies one", async () => {
+  it("opens a sheet with source tabs and applies one", async () => {
     const user = userEvent.setup();
     search = "";
     render(<OrderFilterBar initialSearch="" {...pickers} />);
     await user.click(screen.getByRole("button", { name: "Filter" }));
     const sheet = screen.getByRole("dialog", { hidden: true });
     expect(within(sheet).getByRole("heading", { name: "Filters", hidden: true })).toBeInTheDocument();
-    await user.click(within(sheet).getByRole("button", { name: "Due today", hidden: true }));
-    expect(replace).toHaveBeenLastCalledWith("/orders?dueToday=1", { scroll: false });
+    const sourceTabs = within(sheet).getByRole("group", { name: "Source", hidden: true });
+    await user.click(within(sourceTabs).getByRole("button", { name: "Fiverr", hidden: true }));
+    expect(replace).toHaveBeenLastCalledWith("/orders?source=FIVERR", { scroll: false });
+    expect(within(sheet).queryByRole("group", { name: "Assignment", hidden: true })).toBeNull();
+    for (const name of ["Overdue", "Due today", "Due this week", "Has links"]) {
+      expect(screen.queryByRole("button", { name, hidden: true })).toBeNull();
+    }
     await user.click(within(sheet).getByRole("button", { name: "Show results", hidden: true }));
     expect(sheet).not.toHaveAttribute("open");
   });
@@ -251,9 +256,46 @@ describe("Order filters on a phone", () => {
   });
 
   it("counts the active filters on the Filter button", () => {
-    search = "overdue=1&customer=c1&q=abc&status=PENDING";
+    search = "overdue=1&source=FIVERR&q=abc&status=PENDING&sort=date";
     render(<OrderFilterBar initialSearch="abc" {...pickers} />);
-    // Search text and the status tab are on screen already, so only 2 count.
-    expect(screen.getByRole("button", { name: /^Filter/ })).toHaveTextContent("Filter2");
+    // Search text and the status tab are on screen already, and sorting is not a filter.
+    expect(screen.getByRole("button", { name: "Filter, 2 on" })).toBeInTheDocument();
+  });
+
+  it("keeps worker requests inside the filters", async () => {
+    const user = userEvent.setup();
+    search = "";
+    render(<OrderFilterBar initialSearch="" {...pickers} showRequests />);
+    expect(screen.queryByRole("button", { name: "Worker requests" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    await user.click(screen.getAllByRole("button", { name: "Worker requests" })[0]!);
+    expect(replace).toHaveBeenLastCalledWith("/orders?screenshots=1", { scroll: false });
+  });
+
+  it("clears the search and filters from the cross in the search box", async () => {
+    const user = userEvent.setup();
+    search = "q=abc&source=FIVERR&sort=date";
+    render(<OrderFilterBar initialSearch="abc" {...pickers} />);
+    await user.click(screen.getAllByRole("button", { name: "Clear search and filters" })[0]!);
+    expect(replace).toHaveBeenCalledWith("/orders?sort=date", { scroll: false });
+  });
+
+  it("shows a dashboard date filter as a pill that removes it", async () => {
+    const user = userEvent.setup();
+    search = "overdue=1";
+    render(<OrderFilterBar initialSearch="" {...pickers} />);
+    await user.click(screen.getAllByRole("button", { name: "Overdue" })[0]!);
+    expect(replace).toHaveBeenLastCalledWith("/orders", { scroll: false });
+  });
+
+  it("sorts by order date or deadline from the sort menu", async () => {
+    const user = userEvent.setup();
+    search = "";
+    render(<OrderFilterBar initialSearch="" {...pickers} showSort />);
+    await user.click(screen.getByRole("button", { name: "Sort orders" }));
+    const menu = within(screen.getByRole("menu", { name: "Sort orders" }));
+    expect(menu.getByRole("menuitemradio", { name: "Default order" })).toHaveAttribute("aria-checked", "true");
+    await user.click(menu.getByRole("menuitemradio", { name: "Order date: oldest first" }));
+    expect(replace).toHaveBeenLastCalledWith("/orders?sort=date", { scroll: false });
   });
 });

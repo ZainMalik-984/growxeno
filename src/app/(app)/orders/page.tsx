@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Breadcrumbs } from "@/components/ui/page";
 import { formatPay } from "@/lib/finance/format-pay";
 import { WorkerTasksTable, type WorkerTaskRow } from "./worker-tasks-table";
-import { safeExternalHref } from "@/lib/orders/url-normalize";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
 import Link from "next/link";
 import { Inbox, type LucideIcon, List, Plus, Rows3 } from "lucide-react";
@@ -13,7 +12,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { Pagination } from "@/components/ui/pagination";
 import { listAssignableCategories } from "@/lib/categories/queries";
-import { listAssignableCustomers } from "@/lib/customers/queries";
 import { listFiverrAccountOptions } from "@/lib/fiverr-accounts/queries";
 import { unreadUpdatesByItem } from "@/lib/notifications/item-updates-unread.server";
 import { requireScope } from "@/lib/auth/authorize";
@@ -49,7 +47,7 @@ import { Search } from "lucide-react";
 import type { OrderStatus } from "@/generated/prisma/client";
 import { OrderFilterBar } from "./order-filter-bar";
 import { OrdersTable, type OrdersTableRow } from "./orders-table";
-import { channelLinks, shortLink, toOrdersTableRows } from "./order-table-rows";
+import { channelLinks, toOrdersTableRows } from "./order-table-rows";
 import { LoadMoreOnScroll } from "./load-more";
 import { parseQuery } from "@/lib/validation/url-params";
 import { OrderItemsTable } from "./order-items-table";
@@ -65,22 +63,19 @@ const searchParamsSchema = z.object({
     .optional()
     .catch(undefined),
   source: z.enum(["FIVERR", "EXTERNAL"]).optional(),
-  customer: z.uuid().optional(),
   fiverrAccount: z.uuid().optional(),
   worker: z.uuid().optional(),
   outsourcedWorker: z.uuid().optional(),
   service: z.uuid().optional(),
   category: z.uuid().optional(),
-  assigned: z.enum(["1", "0"]).optional(),
+  // Set by the dashboard's links; the filter bar shows them as removable pills.
+  assigned: z.enum(["0"]).optional().catch(undefined),
   overdue: z.enum(["1"]).optional(),
-  dueToday: z.enum(["1"]).optional(),
   dueThisWeek: z.enum(["1"]).optional(),
-  hasLinks: z.enum(["1"]).optional(),
   // Orders with a screenshot request waiting for the team (2026-11-11).
   screenshots: z.enum(["1"]).optional(),
-  link: z.string().trim().max(300).optional(),
-  // Deadline order (2026-12-24): soonest first, or latest first; newest orders first when absent.
-  sort: z.enum(["deadline", "-deadline"]).optional().catch(undefined),
+  // By deadline or order date (2026-12-25); newest orders first when absent.
+  sort: z.enum(["deadline", "-deadline", "date", "-date"]).optional().catch(undefined),
   amountMin: z.string().trim().max(20).optional(),
   amountMax: z.string().trim().max(20).optional(),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
@@ -134,19 +129,15 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     source: visibility.orderDetails ? params.source : undefined,
     // Which Fiverr profile an order came in on is for admins and employees only (2026-11-15).
     fiverrAccountId: seesSource ? params.fiverrAccount : undefined,
-    customerId: params.customer,
     workerId: params.worker,
     outsourcedWorkerId: params.outsourcedWorker,
     serviceId: params.service,
     categoryId: params.category,
     assigned: params.assigned,
     overdue: params.overdue === "1" || params.due === "overdue",
-    dueToday: params.dueToday === "1",
     dueThisWeek: params.dueThisWeek === "1",
-    hasLinks: params.hasLinks === "1",
     // Only the team answers requests, so only they filter by them.
     screenshotRequests: visibility.allItems && params.screenshots === "1",
-    linkQuery: params.link,
     // The order's own deadline is an order detail, so only those who may see it sort by it.
     sort: visibility.orderDetails ? params.sort : undefined,
     // An amount filter is a side channel onto totals the actor may not see (binary-search a price).
@@ -154,6 +145,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     amountMax: visibility.prices ? params.amountMax : undefined,
   };
   const now = new Date();
+  const deadlineDirection = params.sort === "deadline" || params.sort === "-deadline" ? params.sort : null;
   // A worker sees one row per task, with their pay (owner request,
   // 2026-11-03: "for outsourced worker the order item is the order").
   const showTasks = !visibility.allItems;
@@ -171,9 +163,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
   // One round of queries in parallel (2026-11-16, page speed): the worker's tasks and the unread
   // badges no longer wait for the rest.
-  const [result, customers, workers, outsourcedWorkers, services, categories, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult] = await Promise.all([
+  const [result, workers, outsourcedWorkers, services, categories, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult] = await Promise.all([
     showTasks || isItemsMode ? Promise.resolve(null) : listOrders(listFilters, orderScope),
-    !visibility.pickers.customers ? Promise.resolve([]) : listAssignableCustomers(),
     !visibility.pickers.workers ? Promise.resolve([]) : listAssignableWorkers(),
     !visibility.pickers.workers ? Promise.resolve([]) : listAssignableOutsourcedWorkers(),
     !visibility.pickers.catalog ? Promise.resolve([]) : listAssignableServices(),
@@ -344,7 +335,6 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
             <ItemStatusTabs params={params} />
             <OrderFilterBar
               initialSearch={params.q ?? ""}
-              customers={[]}
               fiverrAccounts={[]}
               workers={[]}
               outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, label: w.name }))}
@@ -370,11 +360,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
 
             <OrderFilterBar
               initialSearch={params.q ?? ""}
-              customers={customers.map((c) => ({ id: c.id, label: c.name }))}
               fiverrAccounts={fiverrAccounts.map((a) => ({ id: a.id, label: a.isActive ? a.name : `${a.name} (inactive)` }))}
               workers={workers.map((w) => ({ id: w.id, label: w.fullName }))}
               outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, label: w.name }))}
-              services={services.map((s) => ({ id: s.id, label: s.name }))}
+              services={services.map((s) => ({ id: s.id, label: s.name, group: s.categoryName }))}
               categories={categories.map((c) => ({ id: c.id, label: c.name }))}
               showSource={visibility.orderDetails}
               showRequests={visibility.allItems}
@@ -401,7 +390,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                 />
               ) : (
                 <>
-                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: params.sort ?? null, href: sortHref(params, params.sort === undefined ? "deadline" : params.sort === "deadline" ? "-deadline" : null) } : undefined} />
+                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: deadlineDirection, href: sortHref(params, deadlineDirection === null ? "deadline" : deadlineDirection === "deadline" ? "-deadline" : null) } : undefined} />
                   {result!.page === 1 ? (
                     <LoadMoreOnScroll
                       shown={tableRows.length}
@@ -741,10 +730,6 @@ function toTaskRow(task: WorkerTask, canChangeItemStatus: boolean, unreadByItem:
         }))
       : null,
     statsAt: task.stats?.at ?? null,
-    links: task.links.flatMap((link) => {
-      const href = safeExternalHref(link.url);
-      return href ? [{ id: link.id, href, label: link.label || shortLink(href) }] : [];
-    }),
   };
 }
 
