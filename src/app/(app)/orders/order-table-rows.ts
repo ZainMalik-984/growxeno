@@ -70,6 +70,7 @@ export function toOrdersTableRows(
       isOverdue: isOrderOverdue(deadline, order.status, now),
       // A restricted worker counts only their own items, never the order's total.
       itemCount: visibility.allItems ? order.itemCount : visibleItems.length,
+      orderDate: visibility.orderDetails ? order.createdAt : null,
       amountLabel: visibility.prices ? `${order.totalAmount} ${order.currency}` : null,
       progressPercent: progress?.percent ?? null,
       channels: channelLinks(visibleItems.map((item) => ({ link: item.channelLink, title: item.channelTitle }))),

@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Camera, CheckCircle2, ChevronDown, ExternalLink, Eye, Globe, ListTree, MessageSquareText, RotateCcw, Trash2, X, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Ban, Camera, CheckCircle2, ChevronDown, Columns3, ExternalLink, Eye, Globe, ListTree, MessageSquareText, RotateCcw, Trash2, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { SiYoutube } from "react-icons/si";
 import { toast } from "sonner";
 
@@ -12,7 +12,7 @@ import { CategoryThumb } from "@/components/catalog/category-thumb";
 import { ItemUpdatesSheet } from "@/components/orders/item-updates";
 import { UnreadBadge } from "@/components/orders/unread-badge";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
-import { DeadlineCountdown, formatDeadlineDate } from "@/components/ui/deadline";
+import { DeadlineCountdown, formatDeadlineDate, useNowMinute } from "@/components/ui/deadline";
 import { CustomerContactLines } from "@/components/customers/customer-contact";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import type { OrderSourceInfo } from "@/lib/orders/source-info";
@@ -20,7 +20,9 @@ import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-
 import { changeOrderItemStatusAction, deleteOrderAction } from "@/lib/orders/actions";
 import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import type { OrderItemStatus } from "@/generated/prisma/client";
+import { pktDaysSince } from "@/lib/time/pkt";
 import { cn } from "@/lib/utils";
+import { ColumnPicker, useColumnSettings, type ColumnDef } from "./column-picker";
 
 /**
  * The orders list for the team (admins, employees; owner request 2026-11-15:
@@ -78,6 +80,8 @@ export type OrdersTableRow = {
   /** Past its deadline and not finished. */
   isOverdue: boolean;
   itemCount: number;
+  /** The order date; null for anyone who may not see order details. */
+  orderDate?: Date | null;
   amountLabel: string | null;
   progressPercent: number | null;
   /** Distinct client channels across this row's visible items. */
@@ -92,7 +96,22 @@ export type OrdersTableRow = {
 };
 
 const numberFormat = new Intl.NumberFormat("en-US");
-const GRID = "md:grid-cols-[36px_minmax(0,1.1fr)_minmax(0,1.4fr)_110px_90px_150px_28px]";
+type ColumnKey = "services" | "status" | "amount" | "orderDate" | "deadline";
+
+/** The desktop columns that can be hidden and reordered; the order itself and the ⋯ menu stay put. */
+const COLUMNS: (ColumnDef<ColumnKey> & { width: string })[] = [
+  { key: "services", label: "Services", width: "minmax(0,1.4fr)" },
+  { key: "status", label: "Status", width: "110px" },
+  { key: "amount", label: "Amount", width: "90px" },
+  { key: "orderDate", label: "Order date", width: "92px" },
+  { key: "deadline", label: "Deadline", width: "140px" },
+];
+const ALL_KEYS = COLUMNS.map((column) => column.key);
+const COLUMNS_KEY = "orders-list-columns-v1";
+/** The template and each cell's column come from CSS variables set on the table. */
+const GRID = "md:grid-cols-[var(--orders-grid)]";
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Karachi" });
 
 export function OrdersTable({
   rows,
@@ -101,6 +120,7 @@ export function OrdersTable({
   canPostUpdates = false,
   canDelete = false,
   deadlineSort,
+  orderDateSort,
 }: {
   rows: OrdersTableRow[];
   showCustomer: boolean;
@@ -110,7 +130,47 @@ export function OrdersTable({
   canDelete?: boolean;
   /** Present for the team: the current deadline order and the link that cycles soonest → latest → newest first. */
   deadlineSort?: { direction: "deadline" | "-deadline" | null; href: string };
+  /** The same for the order date: oldest → newest → the default order. */
+  orderDateSort?: { direction: "date" | "-date" | null; href: string };
 }) {
+  const available = COLUMNS.filter((column) =>
+    column.key === "amount" ? showAmount : column.key === "orderDate" ? orderDateSort !== undefined || rows.some((row) => row.orderDate) : true,
+  );
+  const columns = useColumnSettings(COLUMNS_KEY, available, ALL_KEYS);
+  const gridVars = {
+    "--orders-grid": ["36px", "minmax(0,1.1fr)", ...columns.shown.map((key) => COLUMNS.find((column) => column.key === key)!.width), "28px"].join(" "),
+    // Columns 1 and 2 are the ring and the order; the ⋯ menu comes last.
+    ...Object.fromEntries(columns.shown.map((key, index) => [`--col-${key}`, String(index + 3)])),
+    "--col-actions": String(columns.shown.length + 3),
+  } as CSSProperties;
+  const headers: Record<ColumnKey, ReactNode> = {
+    services: <span key="services">Services</span>,
+    status: <span key="status">Status</span>,
+    amount: (
+      <span key="amount" className="text-right">
+        Amount
+      </span>
+    ),
+    orderDate: (
+      <SortHeader
+        key="orderDate"
+        label="Order date"
+        direction={orderDateSort?.direction === "date" ? "ascending" : orderDateSort?.direction === "-date" ? "descending" : null}
+        href={orderDateSort?.href}
+        title={orderDateSort?.direction === "date" ? "Oldest first — click for newest first" : orderDateSort?.direction === "-date" ? "Newest first — click for the default order" : "Sort by order date"}
+      />
+    ),
+    deadline: (
+      <SortHeader
+        key="deadline"
+        className="text-right"
+        label="Deadline"
+        direction={deadlineSort?.direction === "deadline" ? "ascending" : deadlineSort?.direction === "-deadline" ? "descending" : null}
+        href={deadlineSort?.href}
+        title={deadlineSort?.direction === "deadline" ? "Soonest first — click for latest first" : deadlineSort?.direction === "-deadline" ? "Latest first — click for newest orders" : "Sort by deadline"}
+      />
+    ),
+  };
   const [updatesId, setUpdatesId] = useState<string | null>(null);
   const router = useRouter();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -146,26 +206,19 @@ export function OrdersTable({
 
   return (
     <>
-      <div className={cn("hidden gap-x-4 border-b border-zinc-200/80 bg-zinc-50/80 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500 md:grid", GRID)}>
+      <div style={gridVars}>
+      <div className={cn("hidden items-center gap-x-3 border-b border-zinc-200/80 bg-zinc-50/80 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.06em] text-zinc-500 md:grid", GRID)}>
         <span className="col-span-2">Order</span>
-        <span>Services</span>
-        <span>Status</span>
-        <span className="text-right">{showAmount ? "Amount" : ""}</span>
-        {deadlineSort ? (
-          <span className="text-right" aria-sort={deadlineSort.direction === "deadline" ? "ascending" : deadlineSort.direction === "-deadline" ? "descending" : "none"}>
-            <Link
-              href={deadlineSort.href}
-              title={deadlineSort.direction === "deadline" ? "Soonest first — click for latest first" : deadlineSort.direction === "-deadline" ? "Latest first — click for newest orders" : "Sort by deadline"}
-              className={cn("inline-flex items-center gap-1 uppercase hover:text-zinc-900", deadlineSort.direction && "text-indigo-700")}
-            >
-              Deadline
-              {deadlineSort.direction === "deadline" ? <ArrowUp aria-hidden="true" className="size-3" /> : deadlineSort.direction === "-deadline" ? <ArrowDown aria-hidden="true" className="size-3" /> : <ArrowUpDown aria-hidden="true" className="size-3 text-zinc-400" />}
-            </Link>
-          </span>
-        ) : (
-          <span className="text-right">Deadline</span>
-        )}
-        <span className="sr-only">Actions</span>
+        {columns.shown.map((key) => headers[key])}
+        <span className="relative -my-1 justify-self-center">
+          <ColumnPicker
+            columns={available}
+            settings={columns}
+            buttonClassName="grid size-6 place-items-center rounded-[6px] text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <Columns3 aria-hidden="true" className="size-4" />
+          </ColumnPicker>
+        </span>
       </div>
       <ul aria-label="Orders" className="divide-y divide-zinc-100">
         {rows.map((order) => (
@@ -174,6 +227,7 @@ export function OrdersTable({
             order={order}
             showCustomer={showCustomer}
             showAmount={showAmount}
+            shown={columns.shown}
             open={expanded.has(order.id)}
             onToggle={() => toggle(order.id)}
             busy={busy}
@@ -185,8 +239,38 @@ export function OrdersTable({
           />
         ))}
       </ul>
+      </div>
       {updatesId ? <ItemUpdatesSheet itemId={updatesId} onClose={() => setUpdatesId(null)} /> : null}
     </>
+  );
+}
+
+/**
+ * How long ago the order came in; hovering shows the date. It sits above the
+ * row's link, so it is a link to the order itself and a click still opens it.
+ */
+function OrderAge({ orderId, date, className }: { orderId: string; date: Date | null; className: string }) {
+  const now = useNowMinute();
+  if (!date) return <span className={className}>—</span>;
+  // The server doesn't know "now": the text appears once the page is live.
+  const days = now === null ? null : pktDaysSince(date, now);
+  return (
+    <Link href={`/orders/${orderId}`} tabIndex={-1} title={dateFormat.format(date)} className={cn("relative", className)}>
+      <time dateTime={date.toISOString()}>{days === null ? "" : days <= 0 ? "Today" : days === 1 ? "1 day ago" : `${days} days ago`}</time>
+    </Link>
+  );
+}
+
+/** A column title; sortable ones are links that cycle the order. */
+function SortHeader({ label, direction, href, title, className }: { label: string; direction: "ascending" | "descending" | null; href?: string; title: string; className?: string }) {
+  if (!href) return <span className={className}>{label}</span>;
+  return (
+    <span className={className} aria-sort={direction ?? "none"}>
+      <Link href={href} title={title} className={cn("inline-flex items-center gap-1 whitespace-nowrap uppercase hover:text-zinc-900", direction && "text-indigo-700")}>
+        {label}
+        {direction === "ascending" ? <ArrowUp aria-hidden="true" className="size-3" /> : direction === "descending" ? <ArrowDown aria-hidden="true" className="size-3" /> : <ArrowUpDown aria-hidden="true" className="size-3 text-zinc-400" />}
+      </Link>
+    </span>
   );
 }
 
@@ -194,6 +278,7 @@ function OrderRow({
   order,
   showCustomer,
   showAmount,
+  shown,
   open,
   onToggle,
   busy,
@@ -206,6 +291,8 @@ function OrderRow({
   order: OrdersTableRow;
   showCustomer: boolean;
   showAmount: boolean;
+  /** The desktop columns in view; phones always show the whole card. */
+  shown: readonly ColumnKey[];
   open: boolean;
   onToggle: () => void;
   busy: string | null;
@@ -216,6 +303,7 @@ function OrderRow({
   onExpand: () => void;
 }) {
   const router = useRouter();
+  const hidden = (key: ColumnKey) => !shown.includes(key) && "md:hidden";
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deleting, startDelete] = useTransition();
   const unreadItems = order.items.filter((item) => (item.unreadUpdates ?? 0) > 0);
@@ -288,7 +376,7 @@ function OrderRow({
 
       {/* One grid for every width, each cell placed for phones (ring, title and deadline, services, status line, channel)
           and for desktop (ring, order, services, status, amount, deadline, menu; two text lines per row). */}
-      <div className={cn("grid grid-cols-[36px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:gap-x-4 md:gap-y-0.5 md:py-2.5", GRID)}>
+      <div className={cn("grid grid-cols-[36px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:gap-y-0.5 md:py-2.5", GRID)}>
         <Ring percent={order.progressPercent} className="col-start-1 row-span-4 row-start-1 size-9 self-start md:row-span-2 md:self-center" />
 
         <div className="col-start-2 row-start-1 flex min-w-0 items-center gap-1.5">
@@ -307,7 +395,7 @@ function OrderRow({
             onClick={onToggle}
             aria-expanded={open}
             aria-label={`${open ? "Hide" : "Show"} the items of order #${order.orderNumber}`}
-            className="relative col-span-3 col-start-2 row-start-2 inline-flex min-w-0 max-w-full items-center gap-1.5 justify-self-start rounded-[6px] text-[13px] font-medium text-zinc-800 hover:text-indigo-700 md:col-span-1 md:col-start-3 md:row-start-1"
+            className={cn("relative col-span-3 col-start-2 row-start-2 inline-flex min-w-0 max-w-full items-center gap-1.5 justify-self-start rounded-[6px] text-[13px] font-medium text-zinc-800 hover:text-indigo-700 md:col-span-1 md:col-start-[var(--col-services)] md:row-start-1", hidden("services"))}
           >
             <ServiceLogo item={first} />
             <span className="truncate">{first.serviceTitle ?? first.serviceName}</span>
@@ -318,9 +406,9 @@ function OrderRow({
 
         {/* Phones: status, amount and source share one line under the services; from md each sits in its own cell. */}
         <div className="col-span-3 col-start-2 row-start-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 md:contents">
-          <StatusBadge tone={order.statusTone} label={order.statusLabel} className="px-2 py-0.5 md:col-start-4 md:row-span-2 md:row-start-1 md:justify-self-start" />
+          <StatusBadge tone={order.statusTone} label={order.statusLabel} className={cn("px-2 py-0.5 md:col-start-[var(--col-status)] md:row-span-2 md:row-start-1 md:justify-self-start", hidden("status"))} />
           {showAmount && order.amountLabel ? (
-            <span className="whitespace-nowrap text-[13px] font-semibold tabular-nums text-zinc-900 md:col-start-5 md:row-span-2 md:row-start-1 md:justify-self-end">{order.amountLabel}</span>
+            <span className={cn("whitespace-nowrap text-[13px] font-semibold tabular-nums text-zinc-900 md:col-start-[var(--col-amount)] md:row-span-2 md:row-start-1 md:justify-self-end", hidden("amount"))}>{order.amountLabel}</span>
           ) : null}
           {hasMeta ? (
             <div className="flex min-w-0 flex-wrap items-center gap-1.5 md:col-start-2 md:row-start-2">
@@ -331,7 +419,7 @@ function OrderRow({
         </div>
 
         {channel ? (
-          <div className="col-span-3 col-start-2 row-start-4 flex min-w-0 items-center gap-1.5 text-xs md:col-span-1 md:col-start-3 md:row-start-2">
+          <div className={cn("col-span-3 col-start-2 row-start-4 flex min-w-0 items-center gap-1.5 text-xs md:col-span-1 md:col-start-[var(--col-services)] md:row-start-2", hidden("services"))}>
             <ChannelAnchor channel={channel} />
             {order.channels.length > 1 ? (
               <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-medium text-zinc-600" title={order.channels.slice(1).map((c) => c.label).join("\n")}>
@@ -341,14 +429,22 @@ function OrderRow({
           </div>
         ) : null}
 
-        <div className="col-start-3 row-start-1 justify-self-end text-right md:col-start-6 md:row-span-2">
+        {shown.includes("orderDate") ? (
+          <OrderAge
+            orderId={order.id}
+            date={order.orderDate ?? null}
+            className="hidden justify-self-start whitespace-nowrap text-[13px] tabular-nums text-zinc-700 md:col-start-[var(--col-orderDate)] md:row-span-2 md:row-start-1 md:block"
+          />
+        ) : null}
+
+        <div className={cn("col-start-3 row-start-1 justify-self-end text-right md:col-start-[var(--col-deadline)] md:row-span-2", hidden("deadline"))}>
           {order.deadline ? (
             <DeadlineCountdown deadline={order.deadline} finished={order.finished} showDate={false} hideMinutes />
           ) : (
             <span className="text-xs text-zinc-400">No deadline</span>
           )}
         </div>
-        <ActionMenu label={`Actions for order #${order.orderNumber}`} items={menu} className="relative col-start-4 row-start-1 -mr-1.5 md:col-start-7 md:row-span-2 md:mr-0" />
+        <ActionMenu label={`Actions for order #${order.orderNumber}`} items={menu} className="relative col-start-4 row-start-1 -mr-1.5 md:col-start-[var(--col-actions)] md:row-span-2 md:row-start-1 md:mr-0" />
       </div>
 
       {open ? (

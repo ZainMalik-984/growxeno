@@ -146,6 +146,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   };
   const now = new Date();
   const deadlineDirection = params.sort === "deadline" || params.sort === "-deadline" ? params.sort : null;
+  const dateDirection = params.sort === "date" || params.sort === "-date" ? params.sort : null;
   // A worker sees one row per task, with their pay (owner request,
   // 2026-11-03: "for outsourced worker the order item is the order").
   const showTasks = !visibility.allItems;
@@ -390,7 +391,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
                 />
               ) : (
                 <>
-                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: deadlineDirection, href: sortHref(params, deadlineDirection === null ? "deadline" : deadlineDirection === "deadline" ? "-deadline" : null) } : undefined} />
+                  <OrdersTable canPostUpdates={visibility.allItems} canDelete={actor.permissions.has("orders.delete")} rows={tableRows} showCustomer={visibility.parties} showAmount={visibility.prices} deadlineSort={visibility.orderDetails ? { direction: deadlineDirection, href: sortHref(params, deadlineDirection === null ? "deadline" : deadlineDirection === "deadline" ? "-deadline" : null) } : undefined} orderDateSort={visibility.orderDetails ? { direction: dateDirection, href: sortHref(params, dateDirection === null ? "date" : dateDirection === "date" ? "-date" : null) } : undefined} />
                   {result!.page === 1 ? (
                     <LoadMoreOnScroll
                       shown={tableRows.length}
@@ -584,7 +585,7 @@ function sizeHref(params: Record<string, unknown>, size: number): string {
 }
 
 /** Same filters, page 1, ordered by `sort` (null = newest first). */
-function sortHref(params: Record<string, unknown>, sort: "deadline" | "-deadline" | null): string {
+function sortHref(params: Record<string, unknown>, sort: "deadline" | "-deadline" | "date" | "-date" | null): string {
   const url = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (key === "sort" || key === "page" || value === undefined) continue;

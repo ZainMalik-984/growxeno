@@ -54,3 +54,9 @@ export function nowPktInputValue(now: Date = new Date()): string {
 export function pktDateKey(value: Date | string = new Date()): string {
   return toPktInputValue(value).slice(0, 10);
 }
+
+/** Calendar days in Pakistan from `from` to `now`: 0 on the same day, 1 the next, and so on. */
+export function pktDaysSince(from: Date, now: number): number {
+  const day = (ms: number) => Math.floor((ms + PKT_OFFSET_MS) / 86_400_000);
+  return day(now) - day(from.getTime());
+}
