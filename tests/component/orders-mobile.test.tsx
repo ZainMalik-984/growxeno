@@ -150,6 +150,11 @@ describe("Orders list", () => {
     expect(dialog.getByText("Came in on WhatsApp")).toBeInTheDocument();
   });
 
+  it("puts the progress in the source tooltip", () => {
+    render(<OrdersTable rows={[order({ progressPercent: 42, source: { kind: "FIVERR", profileName: "growxeno_pro", reference: null } })]} showCustomer showAmount />);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Progress42%");
+  });
+
   it("shows no source when the viewer may not see it", () => {
     render(<OrdersTable rows={[order({ source: null })]} showCustomer showAmount />);
     expect(cards().queryByRole("button", { name: "External order details" })).toBeNull();
