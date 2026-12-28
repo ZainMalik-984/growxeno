@@ -1,14 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Download, ChevronDown, ChevronUp, Copy, Check } from "lucide-react";
+import { Download, Copy, Check } from "lucide-react";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { OrderItemStatus } from "@/generated/prisma/client";
+import { ColumnPicker, useDraftColumnSettings } from "./column-picker";
 import { fetchExportItems, type ExportItemRow } from "./export-items-actions";
+import { DEFAULT_ITEM_COLS, ITEM_COLS, ITEM_COLS_STORAGE_KEY, type ItemColKey } from "./item-columns";
+import { Segmented } from "./order-filter-bar";
 
 const ALL_STATUSES = ["PENDING", "PROCESSING", "REFILL", "DONE", "CANCELLED"] as const;
-const ACTIVE_STATUSES = new Set(["PENDING", "PROCESSING", "REFILL"]);
+const ACTIVE_STATUSES: readonly OrderItemStatus[] = ["PENDING", "PROCESSING", "REFILL"];
 const STATUS_LABELS: Record<string, string> = {
   PENDING: "Pending",
   PROCESSING: "Processing",
@@ -27,67 +31,135 @@ function num(n: number | null): string {
   return n.toLocaleString();
 }
 
-const HEADERS = ["Order #", "Service", "Channel", "Status", "Assignee", "Start", "Need", "Stop", "Assigned At", "Deadline"];
+/** The table's columns, and the order number a file needs to be read on its own. */
+type ExportColKey = "orderNumber" | ItemColKey;
+const EXPORT_COLS: readonly { key: ExportColKey; label: string }[] = [{ key: "orderNumber", label: "Order #" }, ...ITEM_COLS];
+const DEFAULT_EXPORT_COLS: readonly ExportColKey[] = ["orderNumber", ...DEFAULT_ITEM_COLS];
 
-function rowToValues(row: ExportItemRow): string[] {
-  return [
-    String(row.orderNumber),
-    row.serviceName,
-    row.channelLink ?? "",
-    row.status,
-    row.outsourcedWorkerName ?? "",
-    num(row.startingCount),
-    num(row.need),
-    num(row.targetCount),
-    formatDate(row.assignedAt),
-    formatDate(row.deadline),
-  ];
+/** A file is read later, so it carries dates where the screen counts days. */
+function cellOf(row: ExportItemRow, key: ExportColKey): string {
+  switch (key) {
+    case "orderNumber":
+      return String(row.orderNumber);
+    case "service":
+      return row.serviceName;
+    case "channel":
+      return row.channelLink ?? "";
+    case "status":
+      return row.status;
+    case "assignee":
+      return row.assigneeName ?? "";
+    case "assignedDays":
+      return formatDate(row.assignedAt);
+    case "start":
+      return num(row.startingCount);
+    case "current":
+      return num(row.currentCount);
+    case "completed":
+      return num(row.completed);
+    case "need":
+      return num(row.need);
+    case "remaining":
+      return num(row.remaining);
+    case "stop":
+      return num(row.targetCount);
+    case "deadline":
+      return formatDate(row.deadline);
+  }
 }
 
-export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { id: string; name: string }[] }) {
+/** The Items view's filters, as the page has them. */
+export type ExportScreen = {
+  search?: string;
+  itemStatus?: OrderItemStatus;
+  outsourcedWorkerId?: string;
+  pay?: "paid" | "unpaid";
+};
+
+type Filters = { search: string; statuses: ReadonlySet<OrderItemStatus>; workerId: string; pay: "" | "paid" | "unpaid" };
+
+/** What the popup opens with: the Items view as it is on screen; from the Orders view, the active items. */
+function startingFilters(screen: ExportScreen | null): Filters {
+  if (!screen) return { search: "", statuses: new Set(ACTIVE_STATUSES), workerId: "", pay: "" };
+  return {
+    search: screen.search ?? "",
+    statuses: new Set(screen.itemStatus ? [screen.itemStatus] : ALL_STATUSES),
+    workerId: screen.outsourcedWorkerId ?? "",
+    pay: screen.pay ?? "",
+  };
+}
+
+const FIELD =
+  "h-9 w-full rounded-[8px] border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 shadow-[0_1px_1px_rgba(16,24,40,0.03)] focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10";
+
+export function ExportItemsModal({
+  outsourcedWorkers,
+  showPay,
+  screen,
+}: {
+  outsourcedWorkers: { id: string; name: string }[];
+  /** Worker pay, paid or unpaid: only for those who may see costs. */
+  showPay: boolean;
+  /** Null on the Orders view, which has no item filters. */
+  screen: ExportScreen | null;
+}) {
   const [open, setOpen] = useState(false);
-  const [workerFilter, setWorkerFilter] = useState("");
-  const [statusFilters, setStatusFilters] = useState<Set<string>>(new Set(ACTIVE_STATUSES));
-  const [rows, setRows] = useState<ExportItemRow[] | null>(null);
+  const [filters, setFilters] = useState(() => startingFilters(screen));
+  const columns = useDraftColumnSettings(EXPORT_COLS, DEFAULT_EXPORT_COLS);
+  const [result, setResult] = useState<{ key: string; rows: ExportItemRow[]; total: number } | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  function toggleStatus(status: string) {
-    setStatusFilters((prev) => {
-      const next = new Set(prev);
-      if (next.has(status)) next.delete(status);
-      else next.add(status);
-      return next;
-    });
+  // Rows fetched for other filters are not shown, copied or saved.
+  const filterKey = JSON.stringify([filters.search.trim(), ALL_STATUSES.filter((s) => filters.statuses.has(s)), filters.workerId, filters.pay]);
+  const rows = result?.key === filterKey ? result.rows : null;
+  const shown = columns.shown;
+  const headers = shown.map((key) => EXPORT_COLS.find((c) => c.key === key)!.label);
+
+  // Start from the screen each time; changes here stay here.
+  function handleOpen() {
+    setFilters(startingFilters(screen));
+    columns.load(ITEM_COLS_STORAGE_KEY);
+    setResult(null);
+    setError(null);
+    setOpen(true);
+  }
+
+  function toggleStatus(status: OrderItemStatus) {
+    const next = new Set(filters.statuses);
+    if (next.has(status)) next.delete(status);
+    else next.add(status);
+    setFilters({ ...filters, statuses: next });
   }
 
   function handleFetch() {
     setError(null);
     startTransition(async () => {
-      const result = await fetchExportItems({
-        outsourcedWorkerId: workerFilter || undefined,
-        itemStatus: statusFilters.size > 0 ? [...statusFilters] : undefined,
+      const response = await fetchExportItems({
+        search: filters.search.trim() || undefined,
+        outsourcedWorkerId: filters.workerId || undefined,
+        itemStatus: filters.statuses.size > 0 ? [...filters.statuses] : undefined,
+        workerPay: filters.pay || undefined,
       });
-      if (result.ok) {
-        setRows(result.rows);
-        setSelected(new Set(result.rows.map((_, i) => i)));
+      if (response.ok) {
+        setResult({ key: filterKey, rows: response.rows, total: response.total });
+        setSelected(new Set(response.rows.map((_, i) => i)));
       } else {
-        setError(result.error);
-        setRows(null);
+        setError(response.error);
+        setResult(null);
       }
     });
   }
 
-  function selectedRows() {
-    return (rows ?? []).filter((_, i) => selected.has(i));
+  function selectedValues() {
+    return (rows ?? []).filter((_, i) => selected.has(i)).map((row) => shown.map((key) => cellOf(row, key)));
   }
 
   function handleCopy() {
     if (!rows) return;
-    const lines = [HEADERS.join("\t"), ...selectedRows().map((r) => rowToValues(r).join("\t"))];
+    const lines = [headers, ...selectedValues()].map((values) => values.join("\t"));
     navigator.clipboard.writeText(lines.join("\n")).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -97,8 +169,7 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
   async function handleExportExcel() {
     if (!rows) return;
     const XLSX = await import("xlsx");
-    const data = [HEADERS, ...selectedRows().map(rowToValues)];
-    const ws = XLSX.utils.aoa_to_sheet(data);
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...selectedValues()]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Items");
     const date = new Date().toISOString().slice(0, 10);
@@ -112,8 +183,8 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
-        className={buttonVariants({ variant: "ghost", className: "hidden h-9 items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-medium md:inline-flex" })}
+        onClick={handleOpen}
+        className={buttonVariants({ variant: "ghost", className: "inline-flex h-9 items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-medium" })}
       >
         <Download aria-hidden="true" className="size-3.5" />
         Export items
@@ -125,33 +196,50 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
             Export order items
           </h2>
 
-          <div className="mt-4 space-y-4">
-            {/* Outsourced worker filter */}
+          <form
+            className="mt-4 space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleFetch();
+            }}
+          >
             <div>
-              <label htmlFor="export-worker" className="mb-1.5 block text-[13px] font-medium text-zinc-700">
-                Outsourced worker
+              <label htmlFor="export-search" className="mb-1.5 block text-[13px] font-medium text-zinc-700">
+                Search
               </label>
-              <select
-                id="export-worker"
-                value={workerFilter}
-                onChange={(e) => setWorkerFilter(e.target.value)}
-                className="h-9 w-full rounded-[8px] border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 shadow-[0_1px_1px_rgba(16,24,40,0.03)] focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
-              >
-                <option value="">All workers</option>
-                {outsourcedWorkers.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+              <input
+                id="export-search"
+                type="search"
+                value={filters.search}
+                maxLength={120}
+                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                placeholder="Order #, link, service or worker"
+                className={FIELD}
+              />
             </div>
+
+            {outsourcedWorkers.length > 0 && (
+              <div>
+                <label htmlFor="export-worker" className="mb-1.5 block text-[13px] font-medium text-zinc-700">
+                  Outsourced worker
+                </label>
+                <select id="export-worker" value={filters.workerId} onChange={(e) => setFilters({ ...filters, workerId: e.target.value })} className={FIELD}>
+                  <option value="">All workers</option>
+                  {outsourcedWorkers.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Status multiselect */}
             <div>
               <p className="mb-2 text-[13px] font-medium text-zinc-700">Status</p>
               <div className="flex flex-wrap gap-2">
                 {ALL_STATUSES.map((status) => {
-                  const checked = statusFilters.has(status);
+                  const checked = filters.statuses.has(status);
                   return (
                     <label
                       key={status}
@@ -175,20 +263,25 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
               </div>
             </div>
 
-            {/* More filters toggle */}
-            <button
-              type="button"
-              onClick={() => setShowMoreFilters((v) => !v)}
-              className="flex items-center gap-1 text-[12px] font-medium text-zinc-500 hover:text-zinc-700"
-            >
-              {showMoreFilters ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-              {showMoreFilters ? "Fewer filters" : "More filters"}
-            </button>
+            {showPay && (
+              <Segmented
+                label="Worker pay"
+                value={filters.pay}
+                onChange={(pay) => setFilters({ ...filters, pay: pay as Filters["pay"] })}
+                options={[["unpaid", "Unpaid"], ["paid", "Paid"]]}
+              />
+            )}
+
+            <ColumnPicker
+              columns={EXPORT_COLS}
+              settings={columns}
+              label={`Choose columns (${shown.length} of ${EXPORT_COLS.length})`}
+              buttonClassName="h-9 border border-zinc-200 bg-white px-3 text-[13px] font-medium"
+            />
 
             {/* Fetch button */}
             <button
-              type="button"
-              onClick={handleFetch}
+              type="submit"
               disabled={isPending}
               className={buttonVariants({ variant: "accent", className: "h-9 w-full rounded-[8px] text-[13px] font-semibold" })}
             >
@@ -196,11 +289,16 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
             </button>
 
             {error && <p className="text-[13px] text-red-600">{error}</p>}
-          </div>
+          </form>
 
           {/* Results */}
           {rows !== null && (
             <div className="mt-5">
+              {result!.total > rows.length && (
+                <p className="mb-2 text-[13px] text-amber-800">
+                  Only the first {rows.length.toLocaleString()} of {result!.total.toLocaleString()} items. Narrow the filters to get the rest.
+                </p>
+              )}
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-[13px] text-zinc-500">
                   {rows.length === 0
@@ -214,6 +312,7 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
                     <button
                       type="button"
                       onClick={handleCopy}
+                      disabled={shown.length === 0}
                       className={buttonVariants({ variant: "ghost", className: "h-8 gap-1.5 rounded-[7px] px-2.5 text-[12px] font-medium" })}
                     >
                       {copied ? <Check className="size-3.5 text-green-600" /> : <Copy className="size-3.5" />}
@@ -222,6 +321,7 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
                     <button
                       type="button"
                       onClick={handleExportExcel}
+                      disabled={shown.length === 0}
                       className={buttonVariants({ variant: "ghost", className: "h-8 gap-1.5 rounded-[7px] px-2.5 text-[12px] font-medium" })}
                     >
                       <Download className="size-3.5" />
@@ -246,7 +346,7 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
                             }
                           />
                         </th>
-                        {HEADERS.map((h) => (
+                        {headers.map((h) => (
                           <th
                             key={h}
                             className="whitespace-nowrap border-b border-zinc-200 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-zinc-500 last:pr-4"
@@ -285,17 +385,20 @@ export function ExportItemsModal({ outsourcedWorkers }: { outsourcedWorkers: { i
                               }
                             />
                           </td>
-                          {rowToValues(row).map((val, j) => (
-                            <td key={j} className="whitespace-nowrap px-3 py-2 text-zinc-700 last:pr-4">
-                              {j === 2 && row.channelLink ? (
-                                <a href={row.channelLink} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline" onClick={(e) => e.stopPropagation()}>
-                                  {val}
-                                </a>
-                              ) : (
-                                val || <span className="text-zinc-400">—</span>
-                              )}
-                            </td>
-                          ))}
+                          {shown.map((key) => {
+                            const val = cellOf(row, key);
+                            return (
+                              <td key={key} className="whitespace-nowrap px-3 py-2 text-zinc-700 last:pr-4">
+                                {key === "channel" && row.channelLink ? (
+                                  <a href={row.channelLink} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline" onClick={(e) => e.stopPropagation()}>
+                                    {val}
+                                  </a>
+                                ) : (
+                                  val || <span className="text-zinc-400">—</span>
+                                )}
+                              </td>
+                            );
+                          })}
                         </tr>
                       ))}
                     </tbody>

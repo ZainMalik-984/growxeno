@@ -2,8 +2,9 @@
 
 import { LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
+import { GrowXenoLoader } from "@/components/brand/grow-xeno-loader";
 import { Button } from "@/components/ui/button";
 import { signOut } from "@/lib/auth/actions";
 import { cn } from "@/lib/utils";
@@ -26,9 +27,11 @@ export function UserMenu({
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  // Signing out takes a moment (2026-12-28): say so from the click, and keep the menu up until the sign-in page replaces it.
+  const [signingOut, startSignOut] = useTransition();
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || signingOut) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
@@ -43,7 +46,7 @@ export function UserMenu({
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("mousedown", onPointerDown);
     };
-  }, [open]);
+  }, [open, signingOut]);
 
   const initials = fullName
     .split(" ")
@@ -56,7 +59,7 @@ export function UserMenu({
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen((value) => signingOut || !value)}
         aria-expanded={open}
         aria-haspopup="menu"
         className={cn(
@@ -93,12 +96,18 @@ export function UserMenu({
               <UserRound aria-hidden="true" />
               Profile
             </Link>
-            <form action={signOut}>
-              <Button type="submit" variant="ghost" size="sm" role="menuitem" className="w-full justify-start">
-                <LogOut aria-hidden="true" />
-                Sign out
-              </Button>
-            </form>
+            <Button
+              variant="ghost"
+              size="sm"
+              role="menuitem"
+              disabled={signingOut}
+              aria-busy={signingOut}
+              onClick={() => startSignOut(async () => await signOut())}
+              className="w-full justify-start disabled:opacity-100"
+            >
+              {signingOut ? <GrowXenoLoader size="xs" label="" /> : <LogOut aria-hidden="true" />}
+              {signingOut ? "Signing out…" : "Sign out"}
+            </Button>
           </div>
         </div>
       ) : null}

@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The "choose and reorder columns" list shared by the orders and order items
- * tables. The choice is kept in this browser (localStorage).
+ * tables, which keep the choice in this browser (localStorage), and by the
+ * items export, which only borrows it.
  */
 
 export type ColumnDef<K extends string> = { key: K; label: string };
@@ -35,9 +36,7 @@ function read(storageKey: string): string | null {
 }
 
 /** Saved order and visibility, with unknown columns dropped and new ones given their default place and visibility. */
-export function useColumnSettings<K extends string>(storageKey: string, columns: readonly ColumnDef<K>[], defaultVisible: readonly K[]) {
-  // The server (and the first client render) use the defaults, so the markup matches.
-  const raw = useSyncExternalStore(subscribe, () => read(storageKey), () => null);
+function parseColumnSettings<K extends string>(raw: string | null, columns: readonly ColumnDef<K>[], defaultVisible: readonly K[]) {
   const keys = columns.map((column) => column.key);
   let order = keys;
   let visible = new Set<K>(defaultVisible);
@@ -59,16 +58,11 @@ export function useColumnSettings<K extends string>(storageKey: string, columns:
   } catch {
     // A damaged value falls back to the defaults.
   }
+  return { order, visible };
+}
 
-  const write = (nextOrder: readonly K[], nextVisible: ReadonlySet<K>) => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ order: nextOrder, visible: [...nextVisible] }));
-    } catch {
-      return;
-    }
-    window.dispatchEvent(new Event(CHANGED));
-  };
-
+/** What the picker works with; `write` decides where a change goes. */
+function columnSettings<K extends string>(order: K[], visible: ReadonlySet<K>, write: (order: K[], visible: Set<K>) => void) {
   return {
     order,
     visible,
@@ -78,11 +72,40 @@ export function useColumnSettings<K extends string>(storageKey: string, columns:
       const next = new Set(visible);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      write(order, next);
+      write([...order], next);
     },
-    move: (from: K, to: K) => write(arrayMove(order, order.indexOf(from), order.indexOf(to)), visible),
+    move: (from: K, to: K) => write(arrayMove([...order], order.indexOf(from), order.indexOf(to)), new Set(visible)),
   };
 }
+
+/** The choice for a table, saved in this browser under `storageKey`. */
+export function useColumnSettings<K extends string>(storageKey: string, columns: readonly ColumnDef<K>[], defaultVisible: readonly K[]) {
+  // The server (and the first client render) use the defaults, so the markup matches.
+  const raw = useSyncExternalStore(subscribe, () => read(storageKey), () => null);
+  const { order, visible } = parseColumnSettings(raw, columns, defaultVisible);
+
+  return columnSettings(order, visible, (nextOrder, nextVisible) => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ order: nextOrder, visible: [...nextVisible] }));
+    } catch {
+      return;
+    }
+    window.dispatchEvent(new Event(CHANGED));
+  });
+}
+
+/** A copy of a saved choice to change freely; nothing is written back (the export popup). */
+export function useDraftColumnSettings<K extends string>(columns: readonly ColumnDef<K>[], defaultVisible: readonly K[]) {
+  const [draft, setDraft] = useState(() => parseColumnSettings(null, columns, defaultVisible));
+
+  return {
+    ...columnSettings(draft.order, draft.visible, (order, visible) => setDraft({ order, visible })),
+    /** Start again from the choice saved under this key. */
+    load: (storageKey: string) => setDraft(parseColumnSettings(read(storageKey), columns, defaultVisible)),
+  };
+}
+
+export type ColumnSettings<K extends string> = ReturnType<typeof columnSettings<K>>;
 
 const PANEL_WIDTH = 192;
 
@@ -97,9 +120,14 @@ const popoverSupported = () => typeof HTMLElement !== "undefined" && "showPopove
 export function ColumnPicker<K extends string>({
   columns,
   settings,
+  label,
+  buttonClassName,
 }: {
   columns: readonly ColumnDef<K>[];
-  settings: ReturnType<typeof useColumnSettings<K>>;
+  settings: ColumnSettings<K>;
+  /** Text beside the icon, where the icon alone would be missed. */
+  label?: string;
+  buttonClassName?: string;
 }) {
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -108,13 +136,18 @@ export function ColumnPicker<K extends string>({
   const supported = useSyncExternalStore(noSubscribe, popoverSupported, () => false);
   const sensors = useSensors(useSensor(PointerSensor));
 
-  // Under the button, right-aligned.
+  // Under the button, right-aligned; above it when the list only fits better there.
   const place = () => {
     const button = buttonRef.current;
     const panel = panelRef.current;
     if (!button || !panel) return;
     const rect = button.getBoundingClientRect();
-    panel.style.top = `${rect.bottom + 6}px`;
+    const below = window.innerHeight - rect.bottom - 14;
+    const above = rect.top - 14;
+    const up = below < columns.length * 32 + 14 && above > below;
+    panel.style.top = up ? "auto" : `${rect.bottom + 6}px`;
+    panel.style.bottom = up ? `${window.innerHeight - rect.top + 6}px` : "auto";
+    panel.style.maxHeight = `${up ? above : below}px`;
     panel.style.left = `${Math.max(8, rect.right - PANEL_WIDTH)}px`;
   };
 
@@ -153,15 +186,20 @@ export function ColumnPicker<K extends string>({
       <button
         ref={buttonRef}
         type="button"
-        aria-label="Columns"
+        aria-label={label ? undefined : "Columns"}
         title="Columns"
         aria-controls={id}
         aria-expanded={open}
         popoverTarget={supported ? id : undefined}
         onClick={supported ? undefined : () => setOpen((value) => !value)}
-        className="grid size-6 place-items-center rounded-[6px] text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        className={cn(
+          "rounded-[6px] text-zinc-500 transition-colors hover:bg-zinc-200/60 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+          label ? "inline-flex items-center gap-1.5" : "grid size-6 place-items-center",
+          buttonClassName,
+        )}
       >
         <Columns3 aria-hidden="true" className="size-4" />
+        {label}
       </button>
       <div
         ref={panelRef}

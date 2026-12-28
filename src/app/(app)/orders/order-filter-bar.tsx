@@ -368,7 +368,7 @@ function CountBadge({ count }: { count: number }) {
 }
 
 /** Tabs for a filter with few choices; "All" clears it. */
-function Segmented({
+export function Segmented({
   label,
   value,
   onChange,

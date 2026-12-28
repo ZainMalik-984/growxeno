@@ -21,6 +21,7 @@ import { keepWithWorkerAction } from "@/lib/order-updates/actions";
 import { refreshOrderItemStatsAction } from "@/lib/youtube/actions";
 import { AcceptanceBadge, useItemActions, type ItemActionsOptions } from "./[id]/order-items-panel";
 import { ColumnPicker, useColumnSettings } from "./column-picker";
+import { completedOf, DEFAULT_ITEM_COLS, ITEM_COLS, ITEM_COLS_STORAGE_KEY, needOf, remainingOf } from "./item-columns";
 
 function fmt(date: Date | null): string {
   if (!date) return "—";
@@ -32,26 +33,6 @@ function num(n: number | null): string {
   return n.toLocaleString();
 }
 
-type ColKey = "service" | "channel" | "status" | "assignee" | "assignedDays" | "start" | "current" | "completed" | "need" | "remaining" | "stop" | "deadline";
-
-const ALL_COLS: { key: ColKey; label: string }[] = [
-  { key: "service",  label: "Service"  },
-  { key: "channel",  label: "Channel"  },
-  { key: "status",   label: "Status"   },
-  { key: "assignee", label: "Assignee" },
-  { key: "assignedDays", label: "Assigned" },
-  { key: "start",    label: "Start"    },
-  { key: "current",   label: "Current"   },
-  { key: "completed", label: "Completed" },
-  { key: "need",      label: "Need"      },
-  { key: "remaining", label: "Remaining" },
-  { key: "stop",     label: "Stop"     },
-  { key: "deadline", label: "Deadline" },
-];
-
-const DEFAULT_VISIBLE: ColKey[] = ["service", "channel", "status", "assignee", "assignedDays", "current", "need", "remaining", "stop", "deadline"];
-const LS_KEY = "orders-items-columns-v2";
-
 /** The ways to open a YouTube link; empty when there is only the link itself. */
 function linkMenu(parts: ItemLinkParts | null): ActionMenuItem[] {
   if (!parts || (!parts.idHref && !parts.studioHref)) return [];
@@ -61,14 +42,6 @@ function linkMenu(parts: ItemLinkParts | null): ActionMenuItem[] {
     ...(parts.idHref ? [item(parts.idHref.includes("/channel/") ? "Channel ID link" : "Video link", Link2, parts.idHref)] : []),
     ...(parts.studioHref ? [item("Studio analytics", BarChart3, parts.studioHref)] : []),
   ];
-}
-
-/** Still to deliver: nothing once done; unknown without a target and a count, or once cancelled. */
-function remainingOf(row: FlatOrderItemRow): number | null {
-  if (row.status === "CANCELLED" || row.targetCount == null) return null;
-  if (row.status === "DONE") return 0;
-  const count = row.currentCount ?? row.startingCount;
-  return count == null ? null : Math.max(0, row.targetCount - count);
 }
 
 /** Without the item details nothing can be done from a row but open its order. */
@@ -99,7 +72,7 @@ export function OrderItemsTable({
   unreadByItem?: Record<string, number>;
   footer?: ReactNode;
 }) {
-  const columns = useColumnSettings(LS_KEY, ALL_COLS, DEFAULT_VISIBLE);
+  const columns = useColumnSettings(ITEM_COLS_STORAGE_KEY, ITEM_COLS, DEFAULT_ITEM_COLS);
   const router = useRouter();
   const [, startTransition] = useTransition();
   const { forItem, dialogs, openUpdates, openReassign, openDeadline } = useItemActions(actions);
@@ -141,7 +114,7 @@ export function OrderItemsTable({
       ...menu.slice(at),
     ];
   };
-  const cols = columns.shown.map((key) => ALL_COLS.find((c) => c.key === key)!);
+  const cols = columns.shown.map((key) => ITEM_COLS.find((c) => c.key === key)!);
   // Null on the server: the day counts appear once the page is live.
   const now = useNowMinute();
 
@@ -168,7 +141,7 @@ export function OrderItemsTable({
                   {/* The column above the ⋯ menus holds the column button. */}
                   <th className="sticky right-0 z-10 bg-white py-2 pl-2 pr-3 text-right">
                     <span className="inline-flex align-middle">
-                      <ColumnPicker columns={ALL_COLS} settings={columns} />
+                      <ColumnPicker columns={ITEM_COLS} settings={columns} />
                     </span>
                   </th>
                 </tr>
@@ -180,7 +153,7 @@ export function OrderItemsTable({
                   const links = linkMenu(parts);
                   // A YouTube link reads as its @handle (or title); other platforms keep the address.
                   const linkText = row.linkStats ? parts?.label : row.channelLink?.replace(/^https?:\/\/(www\.)?/, "");
-                  const need = row.targetCount != null && row.startingCount != null ? row.targetCount - row.startingCount : null;
+                  const need = needOf(row);
                   const progress =
                     row.startingCount != null && row.targetCount != null && row.currentCount != null && row.targetCount > row.startingCount
                       ? Math.min(100, Math.round(((row.currentCount - row.startingCount) / (row.targetCount - row.startingCount)) * 100))
@@ -262,13 +235,8 @@ export function OrderItemsTable({
                                 </div>
                               </td>
                             );
-                          case "completed": {
-                            const completed =
-                              row.currentCount != null && row.startingCount != null
-                                ? Math.max(0, row.currentCount - row.startingCount)
-                                : null;
-                            return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(completed)}</td>;
-                          }
+                          case "completed":
+                            return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(completedOf(row))}</td>;
                           case "need":
                             return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(need)}</td>;
                           case "stop":

@@ -297,7 +297,15 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
           )}
           {/* Export items — always visible to admins/employees */}
           {visibility.orderDetails && !showTasks && (
-            <ExportItemsModal outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, name: w.name }))} />
+            <ExportItemsModal
+              outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, name: w.name }))}
+              showPay={visibility.costs}
+              screen={
+                isItemsMode
+                  ? { search: params.q, itemStatus: params.itemStatus, outsourcedWorkerId: params.outsourcedWorker, pay: visibility.costs ? params.pay : undefined }
+                  : null
+              }
+            />
           )}
           {canCreate ? (
             <Link

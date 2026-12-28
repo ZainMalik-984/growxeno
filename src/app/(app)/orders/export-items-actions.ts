@@ -1,36 +1,54 @@
 "use server";
 
+import { z } from "zod";
+
 import { authorizeAction } from "@/lib/auth/authorize";
 import { resolveScope } from "@/lib/permissions/scope";
 import { orderVisibility } from "@/lib/orders/visibility";
 import { listFlatOrderItems } from "@/lib/orders/queries";
 import { ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
-import type { OrderItemStatus } from "@/generated/prisma/client";
+import { completedOf, needOf, remainingOf } from "./item-columns";
+
+/** A file holds this many items at most. */
+const EXPORT_LIMIT = 2000;
 
 export type ExportItemRow = {
   orderNumber: number;
   serviceName: string;
   channelLink: string | null;
   status: string;
-  outsourcedWorkerName: string | null;
+  assigneeName: string | null;
   startingCount: number | null;
-  need: number | null;
-  targetCount: number | null;
   currentCount: number | null;
+  completed: number | null;
+  need: number | null;
+  remaining: number | null;
+  targetCount: number | null;
   deadline: string | null;
   assignedAt: string | null;
 };
 
-export async function fetchExportItems(filters: {
-  outsourcedWorkerId?: string;
-  itemStatus?: string[];
-}): Promise<{ ok: true; rows: ExportItemRow[] } | { ok: false; error: string }> {
+/** The Items view's filters; several statuses may be picked at once. */
+const filtersSchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  outsourcedWorkerId: z.uuid().optional(),
+  itemStatus: z.array(z.enum(["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"])).optional(),
+  workerPay: z.enum(["paid", "unpaid"]).optional(),
+});
+
+export async function fetchExportItems(
+  input: z.input<typeof filtersSchema>,
+): Promise<{ ok: true; rows: ExportItemRow[]; total: number } | { ok: false; error: string }> {
   const auth = await authorizeAction("orders.view");
   if (!auth.ok) return { ok: false, error: auth.message };
 
   const { actor } = auth;
   const visibility = orderVisibility((key) => actor.permissions.has(key));
   if (!visibility.orderDetails) return { ok: false, error: "Not authorized to export order items." };
+
+  const parsed = filtersSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Those filters can't be used." };
+  const filters = parsed.data;
 
   const scopeLevel = resolveScope(actor.permissions, "orders.view");
   const scope =
@@ -42,36 +60,33 @@ export async function fetchExportItems(filters: {
           outsourcedWorkerId: actor.outsourcedWorkerId,
         } as const);
 
-  const itemStatus = (filters.itemStatus ?? []).filter((s): s is OrderItemStatus =>
-    ["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"].includes(s),
-  );
-
   const result = await listFlatOrderItems(
     {
-      outsourcedWorkerId: filters.outsourcedWorkerId || undefined,
-      itemStatus: itemStatus.length > 0 ? itemStatus : undefined,
+      search: filters.search,
+      outsourcedWorkerId: filters.outsourcedWorkerId,
+      itemStatus: filters.itemStatus?.length ? filters.itemStatus : undefined,
+      // As on the page: what workers are paid is a cost, so only those who may see it filter by it.
+      workerPay: visibility.costs ? filters.workerPay : undefined,
     },
     scope,
-    { limit: 2000 },
+    { limit: EXPORT_LIMIT },
   );
 
-  const rows: ExportItemRow[] = result.rows.map((row) => {
-    const need =
-      row.targetCount != null && row.startingCount != null ? row.targetCount - row.startingCount : null;
-    return {
-      orderNumber: row.orderNumber,
-      serviceName: row.serviceName,
-      channelLink: row.channelLink,
-      status: ORDER_ITEM_STATUS_LABELS[row.status],
-      outsourcedWorkerName: row.outsourcedWorker?.name ?? null,
-      startingCount: row.startingCount,
-      need,
-      targetCount: row.targetCount,
-      currentCount: row.currentCount,
-      deadline: row.deadline?.toISOString() ?? null,
-      assignedAt: row.assignedAt?.toISOString() ?? null,
-    };
-  });
+  const rows: ExportItemRow[] = result.rows.map((row) => ({
+    orderNumber: row.orderNumber,
+    serviceName: row.serviceName,
+    channelLink: row.channelLink,
+    status: ORDER_ITEM_STATUS_LABELS[row.status],
+    assigneeName: row.outsourcedWorker?.name ?? row.workerName,
+    startingCount: row.startingCount,
+    currentCount: row.currentCount,
+    completed: completedOf(row),
+    need: needOf(row),
+    remaining: remainingOf(row),
+    targetCount: row.targetCount,
+    deadline: row.deadline?.toISOString() ?? null,
+    assignedAt: row.assignedAt?.toISOString() ?? null,
+  }));
 
-  return { ok: true, rows };
+  return { ok: true, rows, total: result.total };
 }
