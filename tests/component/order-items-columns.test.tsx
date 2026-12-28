@@ -1,16 +1,24 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FlatOrderItemRow, OrderItemRow } from "@/lib/orders/queries";
+import { EMPTY_WORKLOAD } from "@/lib/outsourced-workers/workload";
 
 /** The Items tab's columns: what is left, how long it's been assigned, days to the deadline (2026-12-26). */
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const acceptDelivery = vi.fn<(input: { itemId: string }) => Promise<{ ok: true; message: string }>>(async () => ({ ok: true, message: "ok" }));
-vi.mock("@/lib/orders/actions", () => ({ acceptItemDeliveryAction: (input: { itemId: string }) => acceptDelivery(input) }));
+const reassign = vi.fn<(input: Record<string, unknown>) => Promise<{ ok: false; error: string }>>(async () => ({ ok: false, error: "no" }));
+vi.mock("@/lib/orders/actions", () => ({
+  acceptItemDeliveryAction: (input: { itemId: string }) => acceptDelivery(input),
+  reassignRemainderAction: (input: Record<string, unknown>) => reassign(input),
+}));
 vi.mock("@/lib/order-updates/actions", () => ({ keepWithWorkerAction: vi.fn() }));
-vi.mock("@/lib/youtube/actions", () => ({ refreshOrderItemStatsAction: vi.fn() }));
+vi.mock("@/lib/youtube/actions", () => ({
+  // YouTube has moved on since the page was loaded.
+  refreshOrderItemStatsAction: vi.fn(async () => ({ ok: true, message: "ok", value: 600 })),
+}));
 
 const { OrderItemsTable } = await import("@/app/(app)/orders/order-items-table");
 
@@ -35,6 +43,14 @@ const row = {
 } as unknown as FlatOrderItemRow;
 
 beforeEach(() => localStorage.clear());
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  };
+});
 
 describe("Order items table columns", () => {
   it("shows what is left, the days assigned and the days to the deadline", () => {
@@ -146,5 +162,22 @@ describe("Order items table status and actions", () => {
     table({ ...detail, deliveryAcceptedAt: new Date() });
     expect(screen.getByText("Delivery accepted")).toBeInTheDocument();
     expect(menu().queryByRole("menuitem", { name: "Accept delivery" })).toBeNull();
+  });
+
+  it("stops an outsourced worker and hands on what is left, by the latest count", async () => {
+    const outsourced = { id: "w2", name: "Inzmam", rates: [{ serviceId: "s1", rate: "2", currency: "PKR" }], workload: EMPTY_WORKLOAD };
+    const item = { ...detail, status: "PROCESSING" as const, currentCount: 400, stats: { readings: [] } } as unknown as OrderItemRow;
+    render(<OrderItemsTable rows={[row]} details={{ "item-1": item }} actions={{ ...actions, outsourcedWorkers: [outsourced] }} />);
+    fireEvent.click(menu().getByRole("menuitem", { name: "Stop and reassign rest" }));
+    expect(await screen.findByLabelText("Pay Zia for their part (PKR)")).toHaveValue("125.00");
+    await waitFor(() => expect(screen.queryByText(/Reading the latest count/)).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /Inzmam/, hidden: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Reassign", hidden: true }));
+    expect(reassign).toHaveBeenCalledWith(expect.objectContaining({ itemId: "item-1", requestId: undefined, outsourcedWorkerId: "w2", previousWorkerCost: "125.00" }));
+  });
+
+  it("offers no stop on a finished item", () => {
+    table(detail);
+    expect(menu().queryByRole("menuitem", { name: "Stop and reassign rest" })).toBeNull();
   });
 });

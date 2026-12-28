@@ -448,7 +448,8 @@ export async function addOrderNoteAction(input: unknown): Promise<ActionResult> 
 
 
 const reassignRemainderSchema = z.object({
-  requestId: uuid,
+  itemId: uuid,
+  requestId: uuid.optional(),
   outsourcedWorkerId: uuid,
   cost: z.union([moneyString, z.literal("")]),
   costCurrency: z.string().trim().length(3, "Choose a currency."),
@@ -456,9 +457,9 @@ const reassignRemainderSchema = z.object({
 });
 
 /**
- * The worker couldn't continue (2026-11-11): cancels their item with what
- * they're owed for the part done, and gives what's left to another worker as
- * a new item. Then tells the new worker by email / WhatsApp like any assignment.
+ * The worker couldn't continue (2026-11-11), or the team stops them
+ * (2026-12-28): closes their item at what they did, with what they're owed for
+ * it, and gives what's left to another worker as a new item. Then tells the new worker by email / WhatsApp like any assignment.
  */
 export async function reassignRemainderAction(
   input: unknown,

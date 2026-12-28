@@ -16,11 +16,12 @@ import {
   RotateCcw,
   Send,
   UserRound,
+  UserRoundX,
   XCircle,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,8 @@ import {
 import { isAssignedToIdentity } from "@/lib/orders/assignment";
 import type { OrderItemRow } from "@/lib/orders/queries";
 import { computeAssignmentCost } from "@/lib/orders/rate";
-import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
+import { canTransitionItem, OPEN_ITEM_STATUSES, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
+import { refreshOrderItemStatsAction } from "@/lib/youtube/actions";
 import { cn } from "@/lib/utils";
 import { METRIC_CURRENT_LABELS, METRIC_TARGET_LABELS, SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { linkFieldFor } from "@/lib/services/link-field";
@@ -210,6 +212,7 @@ export function useItemActions({
   outsourcedWorkers,
   currentUserId,
   currentOutsourcedWorkerId,
+  canCreate,
   canEdit,
   canAssign,
   canChangeStatus,
@@ -446,6 +449,10 @@ export function useItemActions({
         disabled: pending,
         onSelect: () => (status === "CANCELLED" && item.outsourcedWorker ? setCancelDialogItem(item) : changeStatus(item.id, status)),
       });
+    }
+    // Stop an outsourced worker unasked (2026-12-28). One who asked has "Reassign what's left" instead.
+    if (canViewAll && canAssign && canCreate && item.outsourcedWorker && !item.withdrawRequest && OPEN_ITEM_STATUSES.includes(item.status)) {
+      menu.push({ label: "Stop and reassign rest", icon: UserRoundX, onSelect: () => setReassignItem(item) });
     }
     // Already paid outside the payments list (2026-11-18): left out of the worker's earnings.
     if (canMarkPaid && showCosts && item.workerCost && (item.outsourcedWorker || item.worker)) {
@@ -1361,33 +1368,58 @@ function WithdrawBanner({
 function ReassignRemainderDialog({ item, workers, onClose }: { item: OrderItemRow; workers: readonly OutsourcedWorkerOption[]; onClose: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const { now, done, required, left } = splitOf(item);
+  // The split is by the count, so read YouTube's latest before showing it (2026-12-28).
+  const [reading, setReading] = useState(item.stats !== null);
+  const [latest, setLatest] = useState(item.currentCount);
+  const { now, done, required, left } = splitOf({ ...item, currentCount: latest });
+  const youtube = item.stats !== null;
+  useEffect(() => {
+    if (!youtube) return;
+    let open = true;
+    void refreshOrderItemStatsAction({ itemId: item.id })
+      .then((result) => {
+        if (open && result.ok && result.value !== null) setLatest(result.value);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (open) setReading(false);
+      });
+    return () => {
+      open = false;
+    };
+  }, [item.id, youtube]);
   const unit = item.service.metricType ? SERVICE_METRIC_TYPE_LABELS[item.service.metricType].toLowerCase() : null;
   const candidates = workers.filter(
     (worker) => worker.id !== item.outsourcedWorker?.id && worker.rates.some((r) => r.serviceId === item.service.id),
   );
   const [workerId, setWorkerId] = useState("");
-  const [cost, setCost] = useState("");
-  const [costCurrency, setCostCurrency] = useState(item.workerCostCurrency);
+  // Null until typed over: both amounts follow the count as it is read.
+  const [typedCost, setTypedCost] = useState<string | null>(null);
+  const [typedCurrency, setTypedCurrency] = useState<string | null>(null);
+  const [typedPrevious, setTypedPrevious] = useState<string | null>(null);
+  const rate = workers.find((w) => w.id === workerId)?.rates.find((r) => r.serviceId === item.service.id);
+  const auto = computeAssignmentCost({ metricType: item.service.metricType, targetCount: item.targetCount, startingCount: now }, rate ?? null);
+  const cost = typedCost ?? auto?.cost ?? "";
+  const costCurrency = typedCurrency ?? auto?.currency ?? item.workerCostCurrency;
   // Suggested: the original pay in proportion to what they delivered.
   const original = Number(item.workerCost ?? 0);
-  const [previousCost, setPreviousCost] = useState(required > 0 && original > 0 ? amount((original * done) / required) : "0.00");
+  const previousCost = typedPrevious ?? (required > 0 && original > 0 ? amount((original * done) / required) : "0.00");
+  const nothingLeft = unit !== null && item.targetCount !== null && left === 0;
   const [error, setError] = useState<string | null>(null);
   const [delivery, setDelivery] = useState<{ itemId: string; outcome: AssignmentMessageOutcome } | null>(null);
 
   const pick = (id: string) => {
     setWorkerId(id);
-    const rate = workers.find((w) => w.id === id)?.rates.find((r) => r.serviceId === item.service.id);
-    const auto = computeAssignmentCost({ metricType: item.service.metricType, targetCount: item.targetCount, startingCount: now }, rate ?? null);
-    setCost(auto?.cost ?? "");
-    setCostCurrency(auto?.currency ?? item.workerCostCurrency);
+    setTypedCost(null);
+    setTypedCurrency(null);
   };
 
   const save = () => {
     setError(null);
     startTransition(async () => {
       const result = await reassignRemainderAction({
-        requestId: item.withdrawRequest!.id,
+        itemId: item.id,
+        requestId: item.withdrawRequest?.id,
         outsourcedWorkerId: workerId,
         cost,
         costCurrency,
@@ -1416,9 +1448,25 @@ function ReassignRemainderDialog({ item, workers, onClose }: { item: OrderItemRo
     <Modal open onClose={onClose} labelledBy="reassign-title" className={cn(MODAL_SHELL, "max-sm:mb-0 max-sm:mt-auto max-sm:max-w-none max-sm:rounded-b-none")}>
       <div className="border-b border-zinc-100 px-6 py-5">
         <h2 id="reassign-title" className="text-[15px] font-semibold text-zinc-900">
-          Reassign what&apos;s left
+          {item.withdrawRequest ? "Reassign what's left" : "Stop and reassign rest"}
         </h2>
         <p className="mt-0.5 text-[13px] text-zinc-500">{item.service.name}</p>
+        <p className="mt-2 text-[13px] text-zinc-600">
+          {item.outsourcedWorker ? `${item.outsourcedWorker.name}'s item` : "The old item"}
+          {unit && done > 0
+            ? " is closed as done at what they delivered. What's left becomes a new item."
+            : " is cancelled, and a new item goes to the new worker."}
+        </p>
+        {reading ? (
+          <p role="status" className="mt-2 text-xs text-zinc-500">
+            Reading the latest count from YouTube…
+          </p>
+        ) : null}
+        {nothingLeft && !reading ? (
+          <p role="status" className="mt-2 text-xs font-medium text-amber-700">
+            The target is reached, so there is nothing to reassign. Mark it done instead.
+          </p>
+        ) : null}
         {unit ? (
           <dl className="mt-3 grid grid-cols-3 gap-2 rounded-[10px] bg-zinc-50 p-3 text-center ring-1 ring-inset ring-zinc-200/70">
             <div>
@@ -1468,9 +1516,9 @@ function ReassignRemainderDialog({ item, workers, onClose }: { item: OrderItemRo
         {workerId ? (
           <div className="flex items-end gap-2">
             <Field label={unit ? `Their cost for ${numberFormat.format(left)} ${unit}` : "Their cost"} htmlFor="reassign-cost" hint="From their rate. Always editable.">
-              <Input id="reassign-cost" className={FIELD} inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} />
+              <Input id="reassign-cost" className={FIELD} inputMode="decimal" value={cost} onChange={(event) => setTypedCost(event.target.value)} />
             </Field>
-            <Select value={costCurrency} onChange={(event) => setCostCurrency(event.target.value)} className={cn(FIELD, "w-24")}>
+            <Select value={costCurrency} onChange={(event) => setTypedCurrency(event.target.value)} className={cn(FIELD, "w-24")}>
               {CURRENCIES.map((code) => (
                 <option key={code} value={code}>
                   {code}
@@ -1484,7 +1532,7 @@ function ReassignRemainderDialog({ item, workers, onClose }: { item: OrderItemRo
           htmlFor="reassign-previous-cost"
           hint={`Suggested from what they did${unit ? ` (${numberFormat.format(done)} of ${numberFormat.format(required)})` : ""}. Original: ${item.workerCost ?? "0"} ${item.workerCostCurrency}.`}
         >
-          <Input id="reassign-previous-cost" className={FIELD} inputMode="decimal" value={previousCost} onChange={(event) => setPreviousCost(event.target.value)} />
+          <Input id="reassign-previous-cost" className={FIELD} inputMode="decimal" value={previousCost} onChange={(event) => setTypedPrevious(event.target.value)} />
         </Field>
         {error ? (
           <p role="alert" className="text-[13px] text-red-600">
@@ -1497,7 +1545,7 @@ function ReassignRemainderDialog({ item, workers, onClose }: { item: OrderItemRo
         <Button variant="secondary" className="rounded-[8px]" onClick={onClose} disabled={pending}>
           Cancel
         </Button>
-        <Button variant="accent" className="rounded-[8px]" onClick={save} disabled={pending || !workerId}>
+        <Button variant="accent" className="rounded-[8px]" onClick={save} disabled={pending || reading || nothingLeft || !workerId}>
           {pending ? "Saving…" : "Reassign"}
         </Button>
       </div>

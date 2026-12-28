@@ -1273,8 +1273,8 @@ export async function addOrderNote(
 /**
  * Moves what's left of a task to another worker (2026-11-11, owner request):
  * the worker said they can't continue (a "WITHDRAW" request, see
- * src/lib/order-updates/service.ts), e.g. after 400 of 1,000 subscribers.
- * In one transaction:
+ * src/lib/order-updates/service.ts), or the team stops them without being asked
+ * (2026-12-28), e.g. after 400 of 1,000 subscribers. In one transaction:
  *   1. the old item is marked COMPLETED with its target cut to what was
  *      delivered (500 of 1,000 → a done item of 500), paid for that part
  *      (the admin confirms or edits the amount); with nothing delivered it is
@@ -1289,24 +1289,30 @@ export async function addOrderNote(
 export async function reassignRemainder(
   actor: Actor,
   input: {
-    requestId: string;
+    itemId: string;
+    /** The worker's "can't continue" request being answered; absent when the team stops them. */
+    requestId?: string;
     outsourcedWorkerId: string;
     cost: string;
     costCurrency: string;
-    /** What the worker who gave up is paid for the part they did. */
+    /** What the worker who stops is paid for the part they did. */
     previousWorkerCost: string;
   },
 ): Promise<ServiceResult<{ newItemId: string }>> {
   return runTransaction(async (tx) => {
-    const request = await tx.orderItemUpdate.findUnique({
-      where: { id: input.requestId },
-      select: { isRequest: true, requestType: true, resolvedAt: true, orderItemId: true, authorLabel: true },
-    });
-    if (!request || !request.isRequest || request.requestType !== "WITHDRAW") throw new ServiceRejection("That request no longer exists.");
-    if (request.resolvedAt) throw new ServiceRejection("That request was already handled.");
+    const request = input.requestId
+      ? await tx.orderItemUpdate.findUnique({
+          where: { id: input.requestId },
+          select: { isRequest: true, requestType: true, resolvedAt: true, orderItemId: true, authorLabel: true },
+        })
+      : null;
+    if (input.requestId) {
+      if (!request || !request.isRequest || request.requestType !== "WITHDRAW") throw new ServiceRejection("That request no longer exists.");
+      if (request.resolvedAt) throw new ServiceRejection("That request was already handled.");
+    }
 
     const item = await tx.orderItem.findUnique({
-      where: { id: request.orderItemId },
+      where: { id: request?.orderItemId ?? input.itemId },
       select: {
         id: true,
         orderId: true,
@@ -1335,6 +1341,7 @@ export async function reassignRemainder(
     if (!item) throw new ServiceRejection("That item no longer exists.");
     if (!["PENDING", "PROCESSING", "REFILL"].includes(item.status)) throw new ServiceRejection("This task is already finished or cancelled.");
     if (!item.order.deadline) throw new ServiceRejection("Set the order deadline before assigning a worker.");
+    if (!request && !item.outsourcedWorkerId) throw new ServiceRejection("No outsourced worker is assigned to this item.");
     if (input.outsourcedWorkerId === item.outsourcedWorkerId) throw new ServiceRejection("Choose a different worker for what's left.");
 
     const worker = await tx.outsourcedWorker.findUnique({ where: { id: input.outsourcedWorkerId }, select: { name: true, isActive: true, userId: true } });
@@ -1346,7 +1353,10 @@ export async function reassignRemainder(
     const now = item.currentCount ?? start;
     const done = Math.max(0, now - start);
     const left = Math.max(0, (item.targetCount ?? 0) - now);
-    const previousName = item.outsourcedWorker?.name ?? request.authorLabel;
+    if (item.service.metricType && item.targetCount !== null && left === 0) {
+      throw new ServiceRejection("Nothing is left to reassign: the target is reached. Mark it done instead.");
+    }
+    const previousName = item.outsourcedWorker?.name ?? request?.authorLabel ?? "the worker";
     const cost = input.cost.trim() || null;
     const costCurrency = (input.costCurrency.trim() || "PKR").toUpperCase();
     const previousCost = input.previousWorkerCost.trim() || "0";
@@ -1393,8 +1403,9 @@ export async function reassignRemainder(
 
     // 3. Close the request and record it.
     const moved = unit ? `${left.toLocaleString("en-US")} ${unit} moved to ${worker.name}` : `Moved to ${worker.name}`;
-    await tx.orderItemUpdate.update({
-      where: { id: input.requestId },
+    // Stopping them also answers a "can't continue" they sent meanwhile.
+    await tx.orderItemUpdate.updateMany({
+      where: { orderItemId: item.id, isRequest: true, requestType: "WITHDRAW", resolvedAt: null },
       data: { resolvedAt: new Date(), resolvedByLabel: actor.user.fullName.slice(0, 200), resolutionNote: moved.slice(0, 300) },
     });
 

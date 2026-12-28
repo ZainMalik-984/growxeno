@@ -62,7 +62,8 @@ export async function lookupYoutubeLinkAction(input: unknown): Promise<YoutubePr
   };
 }
 
-export type RefreshStatsResult = { ok: true; message: string } | { ok: false; error: string };
+/** `value`: the item's count after the reading; null when YouTube hides it. */
+export type RefreshStatsResult = { ok: true; message: string; value: number | null } | { ok: false; error: string };
 
 /** Refresh button on an item: anyone who can see the item may use it (owner request, 2026-11-10). */
 export async function refreshOrderItemStatsAction(input: unknown): Promise<RefreshStatsResult> {
@@ -76,5 +77,5 @@ export async function refreshOrderItemStatsAction(input: unknown): Promise<Refre
   const item = await prisma.orderItem.findUnique({ where: { id: parsed.data.itemId }, select: { orderId: true } });
   if (item) revalidatePath(`/orders/${item.orderId}`);
   if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, message: result.data.fetched ? "Stats updated from YouTube." : "Already up to date." };
+  return { ok: true, message: result.data.fetched ? "Stats updated from YouTube." : "Already up to date.", value: result.data.value };
 }
