@@ -1,25 +1,25 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
-import { AtSign, BarChart3, CheckCircle2, Eye, Link2, RotateCcw, XCircle, type LucideIcon } from "lucide-react";
+import { useTransition, type ReactNode } from "react";
+import { AtSign, BarChart3, CalendarClock, CheckCircle2, Eye, Link2, RefreshCw, UserRound, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/ui/status-dot";
 import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
-import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
+import { ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { safeExternalHref } from "@/lib/orders/safe-href";
 import { itemLinkParts, type ItemLinkParts } from "@/lib/youtube/link-parts";
 import { daysAgoLabel, daysLeftLabel } from "@/lib/time/pkt";
 import { useNowMinute } from "@/components/ui/deadline";
 import { cn } from "@/lib/utils";
-import type { FlatOrderItemRow } from "@/lib/orders/queries";
+import type { FlatOrderItemRow, OrderItemRow } from "@/lib/orders/queries";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
-import { Modal } from "@/components/ui/modal";
-import { Button } from "@/components/ui/button";
-import { changeOrderItemStatusAction } from "@/lib/orders/actions";
-import type { OrderItemStatus } from "@/generated/prisma/client";
+import { UnreadBadge } from "@/components/orders/unread-badge";
+import { keepWithWorkerAction } from "@/lib/order-updates/actions";
+import { refreshOrderItemStatsAction } from "@/lib/youtube/actions";
+import { AcceptanceBadge, useItemActions, type ItemActionsOptions } from "./[id]/order-items-panel";
 import { ColumnPicker, useColumnSettings } from "./column-picker";
 
 function fmt(date: Date | null): string {
@@ -71,18 +71,75 @@ function remainingOf(row: FlatOrderItemRow): number | null {
   return count == null ? null : Math.max(0, row.targetCount - count);
 }
 
-export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { rows: FlatOrderItemRow[]; canChangeStatus?: boolean; footer?: ReactNode }) {
+/** Without the item details nothing can be done from a row but open its order. */
+const NO_ACTIONS: ItemActionsOptions = {
+  services: [],
+  outsourcedWorkers: [],
+  currentUserId: "",
+  currentOutsourcedWorkerId: null,
+  canCreate: false,
+  canEdit: false,
+  canAssign: false,
+  canChangeStatus: false,
+  canViewAll: false,
+  showCosts: false,
+};
+
+export function OrderItemsTable({
+  rows,
+  details = {},
+  actions = NO_ACTIONS,
+  unreadByItem = {},
+  footer,
+}: {
+  rows: FlatOrderItemRow[];
+  /** Each row's full item, by id: what its status shows and its menu can do. */
+  details?: Record<string, OrderItemRow>;
+  actions?: ItemActionsOptions;
+  unreadByItem?: Record<string, number>;
+  footer?: ReactNode;
+}) {
   const columns = useColumnSettings(LS_KEY, ALL_COLS, DEFAULT_VISIBLE);
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [confirmDoneRow, setConfirmDoneRow] = useState<FlatOrderItemRow | null>(null);
+  const { forItem, dialogs, openUpdates, openReassign, openDeadline } = useItemActions(actions);
 
-  const changeItemStatus = (itemId: string, status: OrderItemStatus, forceComplete?: boolean) => {
+  const run = (action: () => Promise<{ ok: true; message: string } | { ok: false; error: string }>) => {
     startTransition(async () => {
-      const result = await changeOrderItemStatusAction({ itemId, status, forceComplete });
-      if (result.ok) router.refresh();
+      const result = await action();
+      if (result.ok) toast.success(result.message);
       else toast.error(result.error);
+      router.refresh();
     });
+  };
+
+  /** Everything the order page offers for the item: its buttons first, then its menu, plus what that page keeps inline. */
+  const menuFor = (row: FlatOrderItemRow): ActionMenuItem[] => {
+    const view: ActionMenuItem = { label: "View order", icon: Eye, href: `/orders/${row.orderId}` };
+    const item = details[row.id];
+    if (!item) return [view];
+    const { nextSteps, menu } = forItem(item);
+
+    const inline: ActionMenuItem[] = [];
+    if (row.linkStats) inline.push({ label: "Refresh from YouTube", icon: RefreshCw, onSelect: () => run(() => refreshOrderItemStatsAction({ itemId: item.id })) });
+    if (actions.canEdit && item.deadline) inline.push({ label: "Edit deadline", icon: CalendarClock, onSelect: () => openDeadline(item) });
+    const withdraw = item.withdrawRequest;
+    if (withdraw && actions.canViewAll && actions.canAssign && actions.canCreate) {
+      inline.push({ label: "Reassign what's left", icon: UserRound, onSelect: () => openReassign(item) });
+      inline.push({ label: `Keep with ${withdraw.authorLabel}`, icon: CheckCircle2, onSelect: () => run(() => keepWithWorkerAction({ requestId: withdraw.id, note: "" })) });
+    }
+    // The inline ones go above the menu's last group (Remove).
+    const cut = menu.indexOf("separator");
+    const at = cut === -1 ? menu.length : cut;
+
+    return [
+      view,
+      "separator",
+      ...nextSteps.map((step): ActionMenuItem => ({ ...step, tone: "primary" })),
+      ...menu.slice(0, at),
+      ...inline,
+      ...menu.slice(at),
+    ];
   };
   const cols = columns.shown.map((key) => ALL_COLS.find((c) => c.key === key)!);
   // Null on the server: the day counts appear once the page is live.
@@ -129,29 +186,6 @@ export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { row
                       ? Math.min(100, Math.round(((row.currentCount - row.startingCount) / (row.targetCount - row.startingCount)) * 100))
                       : null;
 
-                  const ALL_ITEM_STATUSES = Object.keys(ORDER_ITEM_STATUS_LABELS) as OrderItemStatus[];
-                  const nextStatuses = canChangeStatus
-                    ? ALL_ITEM_STATUSES.filter((s) => canTransitionItem(row.status, s, { asAssignedWorkerOnly: false }))
-                    : [];
-                  const orderedNext = [...nextStatuses.filter((s) => s !== "CANCELLED"), ...nextStatuses.filter((s) => s === "CANCELLED")];
-
-                  const rowMenu: ActionMenuItem[] = [
-                    { label: "View order", icon: Eye, href: `/orders/${row.orderId}` },
-                    ...(orderedNext.length > 0 ? ["separator" as const] : []),
-                    ...orderedNext.map((s) => ({
-                      label: s === "PROCESSING" ? "Accept" : s === "DONE" ? "Mark done" : s === "REFILL" ? "Send to refill" : ORDER_ITEM_STATUS_LABELS[s],
-                      icon: s === "CANCELLED" ? XCircle : s === "REFILL" ? RotateCcw : CheckCircle2,
-                      tone: s === "CANCELLED" ? "danger" as const : "default" as const,
-                      onSelect: () => {
-                        if (s === "DONE" && progress !== null && progress < 100) {
-                          setConfirmDoneRow(row);
-                        } else {
-                          changeItemStatus(row.id, s);
-                        }
-                      },
-                    })),
-                  ];
-
                   return (
                     <tr key={row.id} className="group hover:bg-zinc-50/60">
                       {cols.map((c) => {
@@ -184,12 +218,30 @@ export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { row
                                 )}
                               </td>
                             );
-                          case "status":
+                          case "status": {
+                            const item = details[row.id];
                             return (
                               <td key={c.key} className="px-3 py-3">
-                                <StatusBadge tone={ITEM_STATUS_TONE[row.status]} label={ORDER_ITEM_STATUS_LABELS[row.status]} className="px-2 py-0.5" />
+                                <div className="flex flex-col items-start gap-1">
+                                  <span className="flex items-center gap-1.5">
+                                    <StatusBadge tone={ITEM_STATUS_TONE[row.status]} label={ORDER_ITEM_STATUS_LABELS[row.status]} className="px-2 py-0.5" />
+                                    <UnreadBadge count={unreadByItem[row.id] ?? 0} onClick={() => openUpdates(row.id)} />
+                                  </span>
+                                  {item && <AcceptanceBadge item={item} />}
+                                  {item?.withdrawRequest && (
+                                    <button type="button" onClick={() => openUpdates(row.id)} className="whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-800 ring-1 ring-inset ring-red-200 hover:bg-red-100">
+                                      Can&apos;t continue
+                                    </button>
+                                  )}
+                                  {item?.hasOpenRequest && (
+                                    <button type="button" onClick={() => openUpdates(row.id)} className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100">
+                                      Screenshots requested
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             );
+                          }
                           case "assignee":
                             return (
                               <td key={c.key} className="px-3 py-3 text-zinc-700">
@@ -246,7 +298,7 @@ export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { row
                         }
                       })}
                       <td className="sticky right-0 bg-white py-3 pl-2 pr-3 text-right group-hover:bg-zinc-50">
-                        <ActionMenu label={`Actions for item #${row.orderNumber}`} items={rowMenu} buttonClassName="size-7" />
+                        <ActionMenu label={`Actions for item #${row.orderNumber}`} items={menuFor(row)} buttonClassName="size-7" />
                       </td>
                     </tr>
                   );
@@ -257,26 +309,7 @@ export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { row
           {footer}
         </Card>
       )}
-      {confirmDoneRow && (
-        <Modal open onClose={() => setConfirmDoneRow(null)} labelledBy="confirm-done-title" className="m-auto w-full max-w-sm rounded-[14px] border border-zinc-200/80 bg-white shadow-[0_24px_64px_-16px_rgba(16,24,40,0.35)] backdrop:bg-zinc-950/30 backdrop:backdrop-blur-[2px]">
-          <div className="px-5 py-4 border-b border-zinc-100">
-            <h2 id="confirm-done-title" className="text-sm font-semibold text-zinc-900">Progress is incomplete</h2>
-            <p className="mt-1 text-sm text-zinc-500">
-              This item is at{" "}
-              <span className="font-medium text-zinc-700">
-                {confirmDoneRow.startingCount != null && confirmDoneRow.targetCount != null && confirmDoneRow.currentCount != null && confirmDoneRow.targetCount > confirmDoneRow.startingCount
-                  ? Math.min(100, Math.round(((confirmDoneRow.currentCount - confirmDoneRow.startingCount) / (confirmDoneRow.targetCount - confirmDoneRow.startingCount)) * 100))
-                  : 0}%
-              </span>
-              . Marking it done will record the full target as delivered and close the item.
-            </p>
-          </div>
-          <div className="flex justify-end gap-2 px-5 py-4">
-            <Button variant="ghost" size="sm" onClick={() => setConfirmDoneRow(null)}>Cancel</Button>
-            <Button variant="accent" size="sm" onClick={() => { changeItemStatus(confirmDoneRow.id, "DONE", true); setConfirmDoneRow(null); }}>Mark done</Button>
-          </div>
-        </Modal>
-      )}
+      {dialogs}
     </div>
   );
 }

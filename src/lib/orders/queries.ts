@@ -483,6 +483,123 @@ function bigToNumber(value: bigint | null): number | null {
   return value === null ? null : Number(value);
 }
 
+/** What an `OrderItemRow` is read from, without the stats history. */
+const ITEM_ROW_SELECT = {
+  id: true,
+  description: true,
+  deadline: true,
+  deadlineOverridden: true,
+  channelLink: true,
+  targetCount: true,
+  currentCount: true,
+  startingCount: true,
+  workerCost: true,
+  workerCostCurrency: true,
+  status: true,
+  assignedAt: true,
+  finishedAt: true,
+  deliveryAcceptedAt: true,
+  workerPaidAt: true,
+  createdAt: true,
+  updatedAt: true,
+  service: { select: { id: true, name: true, metricType: true, trackedStats: true } },
+  category: { select: { id: true, name: true, imagePath: true } },
+  worker: { select: { id: true, fullName: true } },
+  outsourcedWorker: { select: { id: true, name: true } },
+  _count: { select: { updates: true } },
+  updates: { where: { isRequest: true, resolvedAt: null }, select: { id: true, requestType: true, authorLabel: true, body: true, createdAt: true }, take: 5 },
+  statsSourceId: true,
+  statsSourceKind: true,
+  statsTitle: true,
+  statsFetchedAt: true,
+  statsError: true,
+} satisfies Prisma.OrderItemSelect;
+
+const STAT_SNAPSHOTS_SELECT = {
+  statSnapshots: {
+    select: {
+      id: true,
+      sourceId: true,
+      takenAt: true,
+      trigger: true,
+      subscribers: true,
+      views: true,
+      likes: true,
+      comments: true,
+      triggeredByLabel: true,
+    },
+    orderBy: { takenAt: "asc" },
+  },
+} satisfies Prisma.OrderItemSelect;
+
+type ItemRecord = Prisma.OrderItemGetPayload<{ select: typeof ITEM_ROW_SELECT }>;
+type SnapshotRecord = Prisma.OrderItemGetPayload<{ select: typeof STAT_SNAPSHOTS_SELECT }>["statSnapshots"][number];
+
+function toOrderItemRow(item: ItemRecord, snapshots: readonly SnapshotRecord[]): OrderItemRow {
+  return {
+    id: item.id,
+    service: item.service,
+    category: { id: item.category.id, name: item.category.name, imageUrl: categoryImageUrl(item.category.imagePath) },
+    worker: item.worker,
+    outsourcedWorker: item.outsourcedWorker,
+    description: item.description,
+    deadline: item.deadline,
+    deadlineOverridden: item.deadlineOverridden,
+    channelLink: item.channelLink,
+    targetCount: item.targetCount,
+    currentCount: item.currentCount,
+    startingCount: item.startingCount,
+    workerCost: item.workerCost ? item.workerCost.toString() : null,
+    workerCostCurrency: item.workerCostCurrency,
+    status: item.status,
+    assignedAt: item.assignedAt,
+    finishedAt: item.finishedAt,
+    deliveryAcceptedAt: item.deliveryAcceptedAt,
+    workerPaidAt: item.workerPaidAt,
+    updateCount: item._count.updates,
+    hasOpenRequest: item.updates.some((u) => u.requestType === "SCREENSHOTS"),
+    withdrawRequest: (() => {
+      const w = item.updates.find((u) => u.requestType === "WITHDRAW");
+      return w ? { id: w.id, authorLabel: w.authorLabel, reason: w.body, createdAt: w.createdAt } : null;
+    })(),
+    stats:
+      platformOf(item.category.name) === "youtube" && item.channelLink
+        ? {
+            kind: item.statsSourceKind === "CHANNEL" || item.statsSourceKind === "VIDEO" ? item.statsSourceKind : null,
+            sourceId: item.statsSourceId,
+            title: item.statsTitle,
+            fetchedAt: item.statsFetchedAt,
+            error: item.statsError,
+            tracked: effectiveTrackedStats(item.service.trackedStats, item.service.metricType as ServiceMetricType | null),
+            readings: snapshots
+              .filter((r) => r.sourceId === item.statsSourceId)
+              .map((r) => ({
+                id: r.id,
+                takenAt: r.takenAt,
+                trigger: r.trigger,
+                subscribers: bigToNumber(r.subscribers),
+                views: bigToNumber(r.views),
+                likes: bigToNumber(r.likes),
+                comments: bigToNumber(r.comments),
+                by: r.triggeredByLabel,
+              })),
+          }
+        : null,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
+}
+
+/**
+ * The full items behind a page of the Items tab, by id, so a row can do what
+ * the order page does. No stats history: the tab doesn't show it.
+ */
+export async function getOrderItemRows(ids: readonly string[]): Promise<Record<string, OrderItemRow>> {
+  if (ids.length === 0) return {};
+  const items = await prisma.orderItem.findMany({ where: { id: { in: [...ids] } }, select: ITEM_ROW_SELECT });
+  return Object.fromEntries(items.map((item) => [item.id, toOrderItemRow(item, [])]));
+}
+
 export async function getOrderDetail(orderId: string): Promise<OrderDetail | null> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
@@ -504,50 +621,7 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
       fiverrAccount: { select: { id: true, name: true } },
       createdBy: { select: { id: true, fullName: true } },
       items: {
-        select: {
-          id: true,
-          description: true,
-          deadline: true,
-          deadlineOverridden: true,
-          channelLink: true,
-          targetCount: true,
-          currentCount: true,
-          startingCount: true,
-          workerCost: true,
-          workerCostCurrency: true,
-          status: true,
-          assignedAt: true,
-          finishedAt: true,
-          deliveryAcceptedAt: true,
-          workerPaidAt: true,
-          createdAt: true,
-          updatedAt: true,
-          service: { select: { id: true, name: true, metricType: true, trackedStats: true } },
-          category: { select: { id: true, name: true, imagePath: true } },
-          worker: { select: { id: true, fullName: true } },
-          outsourcedWorker: { select: { id: true, name: true } },
-          _count: { select: { updates: true } },
-          updates: { where: { isRequest: true, resolvedAt: null }, select: { id: true, requestType: true, authorLabel: true, body: true, createdAt: true }, take: 5 },
-          statsSourceId: true,
-          statsSourceKind: true,
-          statsTitle: true,
-          statsFetchedAt: true,
-          statsError: true,
-          statSnapshots: {
-            select: {
-              id: true,
-              sourceId: true,
-              takenAt: true,
-              trigger: true,
-              subscribers: true,
-              views: true,
-              likes: true,
-              comments: true,
-              triggeredByLabel: true,
-            },
-            orderBy: { takenAt: "asc" },
-          },
-        },
+        select: { ...ITEM_ROW_SELECT, ...STAT_SNAPSHOTS_SELECT },
         orderBy: { createdAt: "asc" },
       },
       internalNotes: {
@@ -582,58 +656,7 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
     createdBy: order.createdBy,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
-    items: order.items.map((item) => ({
-      id: item.id,
-      service: item.service,
-      category: { id: item.category.id, name: item.category.name, imageUrl: categoryImageUrl(item.category.imagePath) },
-      worker: item.worker,
-      outsourcedWorker: item.outsourcedWorker,
-      description: item.description,
-      deadline: item.deadline,
-      deadlineOverridden: item.deadlineOverridden,
-      channelLink: item.channelLink,
-      targetCount: item.targetCount,
-      currentCount: item.currentCount,
-      startingCount: item.startingCount,
-      workerCost: item.workerCost ? item.workerCost.toString() : null,
-      workerCostCurrency: item.workerCostCurrency,
-      status: item.status,
-      assignedAt: item.assignedAt,
-      finishedAt: item.finishedAt,
-      deliveryAcceptedAt: item.deliveryAcceptedAt,
-      workerPaidAt: item.workerPaidAt,
-      updateCount: item._count.updates,
-      hasOpenRequest: item.updates.some((u) => u.requestType === "SCREENSHOTS"),
-      withdrawRequest: (() => {
-        const w = item.updates.find((u) => u.requestType === "WITHDRAW");
-        return w ? { id: w.id, authorLabel: w.authorLabel, reason: w.body, createdAt: w.createdAt } : null;
-      })(),
-      stats:
-        platformOf(item.category.name) === "youtube" && item.channelLink
-          ? {
-              kind: item.statsSourceKind === "CHANNEL" || item.statsSourceKind === "VIDEO" ? item.statsSourceKind : null,
-              sourceId: item.statsSourceId,
-              title: item.statsTitle,
-              fetchedAt: item.statsFetchedAt,
-              error: item.statsError,
-              tracked: effectiveTrackedStats(item.service.trackedStats, item.service.metricType as ServiceMetricType | null),
-              readings: item.statSnapshots
-                .filter((r) => r.sourceId === item.statsSourceId)
-                .map((r) => ({
-                  id: r.id,
-                  takenAt: r.takenAt,
-                  trigger: r.trigger,
-                  subscribers: bigToNumber(r.subscribers),
-                  views: bigToNumber(r.views),
-                  likes: bigToNumber(r.likes),
-                  comments: bigToNumber(r.comments),
-                  by: r.triggeredByLabel,
-                })),
-            }
-          : null,
-      createdAt: item.createdAt,
-      updatedAt: item.updatedAt,
-    })),
+    items: order.items.map((item) => toOrderItemRow(item, item.statSnapshots)),
     internalNotes: order.internalNotes,
     activity: order.activity,
   };

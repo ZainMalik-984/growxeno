@@ -20,9 +20,11 @@ import {
   listAssignableWorkers,
   listFlatOrderItems,
   listOrders,
+  getOrderItemRows,
   countOrdersByStatus,
   MAX_PAGE_SIZE,
   ORDERS_PAGE_SIZE,
+  type OrderItemRow,
   type OrderListFilters,
   type OrderScope,
 } from "@/lib/orders/queries";
@@ -30,7 +32,10 @@ import { aggregateProgress } from "@/lib/orders/progress";
 import { completionBlocker } from "@/lib/orders/completion";
 import { STAT_KEY_LABELS } from "@/lib/services/tracked-stats";
 import { orderVisibility } from "@/lib/orders/visibility";
-import { listAssignableServices } from "@/lib/services/queries";
+import { listAssignableServices, listServicesForOrderPicker } from "@/lib/services/queries";
+import { getWorkloads } from "@/lib/outsourced-workers/workload-queries";
+import { EMPTY_WORKLOAD } from "@/lib/outsourced-workers/workload";
+import { isAssignedToIdentity } from "@/lib/orders/assignment";
 import { ORDER_ITEM_STATUS_LABELS, ORDER_STATUS_LABELS, ORDER_STATUS_VALUES } from "@/lib/orders/state-machine";
 import type { OrderItemStatus } from "@/generated/prisma/client";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
@@ -166,9 +171,14 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     linkState = "unavailable";
   }
 
+  // What the Items tab's row menus may do: the same as on the order page.
+  const itemsTab = isItemsMode && !showTasks;
+  const canEdit = actor.permissions.has("orders.edit");
+  const canAssign = actor.permissions.has("orders.assign");
+
   // One round of queries in parallel (2026-11-16, page speed): the worker's tasks and the unread
   // badges no longer wait for the rest.
-  const [result, workers, outsourcedWorkers, services, categories, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult] = await Promise.all([
+  const [result, workers, outsourcedWorkers, services, categories, statusCounts, fiverrAccounts, workerTasks, unreadByItem, flatItemsResult, pickerServices, workloads] = await Promise.all([
     showTasks || isItemsMode ? Promise.resolve(null) : listOrders(listFilters, orderScope),
     !visibility.pickers.workers ? Promise.resolve([]) : listAssignableWorkers(),
     !visibility.pickers.workers ? Promise.resolve([]) : listAssignableOutsourcedWorkers(),
@@ -191,8 +201,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
             expand: true,
           },
           orderScope,
-        )
+        ).then(async (flat) => ({ ...flat, details: await getOrderItemRows(flat.rows.map((row) => row.id)) }))
       : Promise.resolve(null),
+    itemsTab && canEdit ? listServicesForOrderPicker() : Promise.resolve([]),
+    itemsTab && canAssign ? getWorkloads() : Promise.resolve(new Map()),
   ]);
 
   const buildHref = (target: number) => {
@@ -365,7 +377,21 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
             />
             <OrderItemsTable
               rows={visibility.costs ? flatItemsResult.rows : flatItemsResult.rows.map((row) => ({ ...row, workerPaid: false }))}
-              canChangeStatus={canChangeItemStatus}
+              details={visibility.costs ? flatItemsResult.details : withoutCosts(flatItemsResult.details, identity)}
+              actions={{
+                services: pickerServices,
+                outsourcedWorkers: canAssign ? outsourcedWorkers.map((w) => ({ ...w, workload: workloads.get(w.id) ?? EMPTY_WORKLOAD })) : [],
+                currentUserId: actor.user.id,
+                currentOutsourcedWorkerId: actor.outsourcedWorkerId,
+                canCreate,
+                canEdit,
+                canAssign,
+                canChangeStatus: canChangeItemStatus,
+                canViewAll,
+                showCosts: visibility.costs,
+                canMarkPaid: actor.permissions.has("finance.worker_payments.manage"),
+              }}
+              unreadByItem={unreadByItem}
               footer={<ListPager result={flatItemsResult} shown={flatItemsResult.rows.length} noun="item" buildHref={buildHref} />}
             />
           </div>
@@ -425,6 +451,16 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
         </Link>
       ) : null}
     </>
+  );
+}
+
+/** As on the order page: a worker's pay reaches only those who see costs, or the worker themself. */
+function withoutCosts(details: Record<string, OrderItemRow>, identity: { userId: string; outsourcedWorkerId: string | null }): Record<string, OrderItemRow> {
+  return Object.fromEntries(
+    Object.entries(details).map(([id, item]) => {
+      const own = isAssignedToIdentity({ workerId: item.worker?.id ?? null, outsourcedWorkerId: item.outsourcedWorker?.id ?? null }, identity);
+      return [id, own ? item : { ...item, workerCost: null, workerPaidAt: null }];
+    }),
   );
 }
 

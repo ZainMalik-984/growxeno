@@ -79,7 +79,7 @@ import { pktInputToIso, toPktInputValue } from "@/lib/time/pkt";
 import { WorkloadHint } from "@/components/orders/workload";
 
 /** A rate per service, so the assign modal can auto-fill cost the moment a worker is chosen. */
-type OutsourcedWorkerOption = {
+export type OutsourcedWorkerOption = {
   id: string;
   name: string;
   rates: readonly { serviceId: string; rate: string; currency: string }[];
@@ -176,27 +176,9 @@ const EMPTY_ITEM_FORM = {
   requiredCount: "",
 };
 
-export function OrderItemsPanel({
-  orderId,
-  items,
-  services,
-  outsourcedWorkers,
-  currentUserId,
-  currentOutsourcedWorkerId,
-  canCreate,
-  canEdit,
-  canAssign,
-  canChangeStatus,
-  canViewAll,
-  showCosts,
-  canMarkPaid = false,
-  openUpdatesId = null,
-  unreadByItem = {},
-}: {
-  /** Unread update notifications per item for the viewer (2026-11-15). */
-  unreadByItem?: Record<string, number>;
-  orderId: string;
-  items: readonly OrderItemRow[];
+export type ItemActionsOptions = {
+  /** The order "Add item" adds to; absent where items of many orders are listed. */
+  orderId?: string;
   services: readonly ServicePickerRow[];
   outsourcedWorkers: readonly OutsourcedWorkerOption[];
   currentUserId: string;
@@ -213,7 +195,29 @@ export function OrderItemsPanel({
   canMarkPaid?: boolean;
   /** An item whose updates open on load (from a notification, 2026-11-11). */
   openUpdatesId?: string | null;
-}) {
+};
+
+export type ItemStep = { label: string; icon: LucideIcon; disabled: boolean; hint?: string; onSelect: () => void };
+
+/**
+ * Everything that can be done to an order item, with the dialogs it opens: one
+ * source for the order page and the Items tab (2026-12-28). `forItem` gives an
+ * item's next steps and menu; render `dialogs` once.
+ */
+export function useItemActions({
+  orderId,
+  services,
+  outsourcedWorkers,
+  currentUserId,
+  currentOutsourcedWorkerId,
+  canEdit,
+  canAssign,
+  canChangeStatus,
+  canViewAll,
+  showCosts,
+  canMarkPaid = false,
+  openUpdatesId = null,
+}: ItemActionsOptions) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [dialogItemId, setDialogItemId] = useState<string | null | "new">(null);
@@ -230,6 +234,7 @@ export function OrderItemsPanel({
   // Reject from the menu (2026-11-15).
   const [rejectItem, setRejectItem] = useState<OrderItemRow | null>(null);
   const [reassignItem, setReassignItem] = useState<OrderItemRow | null>(null);
+  const [deadlineItem, setDeadlineItem] = useState<OrderItemRow | null>(null);
   const [confirmDoneItem, setConfirmDoneItem] = useState<{ item: OrderItemRow; asWorker: boolean } | null>(null);
 
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
@@ -349,280 +354,124 @@ export function OrderItemsPanel({
     });
   };
 
-  const assignedCount = items.filter((item) => item.worker || item.outsourcedWorker).length;
+  const forItem = (item: OrderItemRow) => {
+    const isSelf = isAssignedToIdentity(
+      { workerId: item.worker?.id ?? null, outsourcedWorkerId: item.outsourcedWorker?.id ?? null },
+      { userId: currentUserId, outsourcedWorkerId: currentOutsourcedWorkerId },
+    );
+    const asAssignedWorkerOnly = !canViewAll && isSelf;
+    const canActorChangeThisItem = canChangeStatus && (canViewAll || isSelf);
+    // Updates thread (2026-11-11): the team on any item; the worker on their own unless cancelled.
+    // A worker posts only once they've accepted (2026-11-12).
+    const canPostUpdate = canViewAll || (canChangeStatus && isSelf && (item.status === "PROCESSING" || item.status === "REFILL" || item.status === "DONE"));
+    const workerView = isSelf && !canViewAll;
+    const workerMustAnswer = workerView && canChangeStatus && item.status === "PENDING";
+    const nextStatuses = canActorChangeThisItem
+      ? ITEM_STATUSES.filter(
+          (s) =>
+            canTransitionItem(item.status, s, { asAssignedWorkerOnly }) &&
+            // Accepting needs someone to accept it.
+            !(s === "PROCESSING" && !item.outsourcedWorker && !item.worker),
+        )
+      : [];
+    // Cancel always renders last and visually de-emphasised — every
+    // other action is the forward-moving happy path.
+    const orderedNextStatuses = [...nextStatuses.filter((s) => s !== "CANCELLED"), ...nextStatuses.filter((s) => s === "CANCELLED")];
+    // A worker marks a YouTube count done only once YouTube shows the target (2026-11-12).
+    const doneBlocker = asAssignedWorkerOnly
+      ? completionBlocker({
+          metricType: item.service.metricType,
+          categoryName: item.category.name,
+          currentCount: item.currentCount,
+          targetCount: item.targetCount,
+        })
+      : null;
+    // The team accepts a worker's done item, which puts its pay in their balance.
+    const awaitingAcceptance = item.status === "DONE" && !item.deliveryAcceptedAt;
 
-  return (
-    <div>
-      {/* Compact header (owner request, 2026-11-15): "Items (2/3 assigned)", Add on the right. */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-        <h2 className="text-[15px] font-semibold text-zinc-900">
-          Items
-          {items.length > 0 ? (
-            <span className="ml-1.5 text-[13px] font-normal tabular-nums text-zinc-500">
-              ({assignedCount}/{items.length} assigned)
-            </span>
-          ) : null}
-        </h2>
-        {canCreate && items.length > 0 ? (
-          <Button variant="accent" size="sm" className="rounded-[8px]" onClick={openAdd}>
-            <Plus aria-hidden="true" className="size-3.5" />
-            Add
-          </Button>
-        ) : null}
-      </div>
-      {items.length === 0 ? (
-        <EmptyState
-          title="No items yet"
-          description="Add the first item to this order."
-          action={
-            canCreate ? (
-              <Button variant="accent" className="rounded-[8px]" onClick={openAdd}>
-                + Add item
-              </Button>
-            ) : undefined
+    // The next step(s): buttons on the order page, the top of the row's menu on the Items tab.
+    const nextSteps: ItemStep[] = [];
+    for (const status of orderedNextStatuses) {
+      const action = workflowAction(item.status, status);
+      if (action.variant !== "accent") continue;
+      nextSteps.push({
+        label: action.label,
+        icon: action.icon,
+        disabled: pending || (status === "DONE" && doneBlocker !== null),
+        hint: status === "DONE" && doneBlocker ? doneBlocker : undefined,
+        onSelect: () => {
+          if (status === "DONE" && item.service.metricType) {
+            const pct = doneProgressPercent(item);
+            // The team is asked only when short of the target; the worker always, to add a screenshot.
+            if (asAssignedWorkerOnly || pct < 100) {
+              setConfirmDoneItem({ item, asWorker: asAssignedWorkerOnly });
+              return;
+            }
           }
-        />
-      ) : (
-        <>
-          {/* Items as rows divided by hairlines inside the one Items card (2026-11-11):
-              a shadowed card per item inside that card read as boxes in boxes. */}
-          {/* Each item is its own block with a shaded header, a grey gap between them (owner request,
-              2026-11-14: hairlines alone made two items read as one). Full width on phones, so no box in a box. */}
-          <ul className="space-y-3 border-t border-zinc-100 bg-zinc-50/70 p-3 max-sm:space-y-2 max-sm:bg-zinc-100 max-sm:px-0 max-sm:py-2 sm:p-4">
-            {items.map((item) => {
-              const isSelf = isAssignedToIdentity(
-                { workerId: item.worker?.id ?? null, outsourcedWorkerId: item.outsourcedWorker?.id ?? null },
-                { userId: currentUserId, outsourcedWorkerId: currentOutsourcedWorkerId },
-              );
-              const asAssignedWorkerOnly = !canViewAll && isSelf;
-              const canActorChangeThisItem = canChangeStatus && (canViewAll || isSelf);
-              // Updates thread (2026-11-11): the team on any item; the worker on their own unless cancelled.
-              // A worker posts only once they've accepted (2026-11-12).
-              const canPostUpdate = canViewAll || (canChangeStatus && isSelf && (item.status === "PROCESSING" || item.status === "REFILL" || item.status === "DONE"));
-              const workerView = isSelf && !canViewAll;
-              const workerMustAnswer = workerView && canChangeStatus && item.status === "PENDING";
-              const nextStatuses = canActorChangeThisItem
-                ? ITEM_STATUSES.filter(
-                    (s) =>
-                      canTransitionItem(item.status, s, { asAssignedWorkerOnly }) &&
-                      // Accepting needs someone to accept it.
-                      !(s === "PROCESSING" && !item.outsourcedWorker && !item.worker),
-                  )
-                : [];
-              // Cancel always renders last and visually de-emphasised — every
-              // other action is the forward-moving happy path.
-              const orderedNextStatuses = [...nextStatuses.filter((s) => s !== "CANCELLED"), ...nextStatuses.filter((s) => s === "CANCELLED")];
-              // A worker marks a YouTube count done only once YouTube shows the target (2026-11-12).
-              const doneBlocker = asAssignedWorkerOnly
-                ? completionBlocker({
-                    metricType: item.service.metricType,
-                    categoryName: item.category.name,
-                    currentCount: item.currentCount,
-                    targetCount: item.targetCount,
-                  })
-                : null;
-              // The team accepts a worker's done item, which puts its pay in their balance.
-              const awaitingAcceptance = item.status === "DONE" && !item.deliveryAcceptedAt;
+          changeStatus(item.id, status);
+        },
+      });
+    }
+    if (canViewAll && canChangeStatus && awaitingAcceptance && (item.outsourcedWorker || item.worker)) {
+      nextSteps.push({ label: "Accept delivery", icon: CheckCircle2, disabled: pending, onSelect: () => acceptDelivery(item.id) });
+    }
+    const menu: ActionMenuItem[] = [];
+    if (workerMustAnswer) {
+      menu.push({ label: "Reject", icon: XCircle, tone: "danger", onSelect: () => setRejectItem(item) });
+    } else {
+      menu.push({
+        label: `${canPostUpdate ? "Post update" : "Updates"}${item.updateCount > 0 ? ` (${item.updateCount})` : ""}`,
+        icon: MessageSquareText,
+        onSelect: () => setUpdatesItemId(item.id),
+      });
+    }
+    if (workerView && canPostUpdate && (item.status === "PROCESSING" || item.status === "REFILL")) {
+      menu.push(
+        item.hasOpenRequest
+          ? { label: "Screenshots requested", icon: Camera, disabled: true, hint: "Waiting for the team" }
+          : { label: "Ask for screenshots", icon: Camera, onSelect: () => setAskItem(item) },
+      );
+    }
+    if (canAssign) menu.push({ label: item.outsourcedWorker || item.worker ? "Change assignee" : "Assign", icon: UserRound, onSelect: () => setAssignDialogItem(item) });
+    if (canAssign && item.outsourcedWorker && item.status !== "DONE" && item.status !== "CANCELLED") {
+      menu.push({ label: "Message worker", icon: Send, onSelect: () => setMessageItemId(item.id) });
+    }
+    for (const status of orderedNextStatuses) {
+      const action = workflowAction(item.status, status);
+      if (action.variant === "accent") continue;
+      menu.push({
+        label: action.label,
+        icon: action.icon,
+        tone: action.variant === "dangerGhost" ? "danger" : "default",
+        disabled: pending,
+        onSelect: () => (status === "CANCELLED" && item.outsourcedWorker ? setCancelDialogItem(item) : changeStatus(item.id, status)),
+      });
+    }
+    // Already paid outside the payments list (2026-11-18): left out of the worker's earnings.
+    if (canMarkPaid && showCosts && item.workerCost && (item.outsourcedWorker || item.worker)) {
+      menu.push(
+        item.workerPaidAt
+          ? { label: "Mark worker not paid", icon: RotateCcw, disabled: pending, onSelect: () => setWorkerPaid(item.id, false) }
+          : { label: "Mark worker paid", icon: Banknote, disabled: pending, onSelect: () => setWorkerPaid(item.id, true) },
+      );
+    }
+    if (canEdit) menu.push({ label: "Edit item", icon: Pencil, onSelect: () => openEdit(item) });
+    const danger: ActionMenuItem[] = [];
+    if (workerView && canPostUpdate && (item.status === "PROCESSING" || item.status === "REFILL")) {
+      danger.push(
+        item.withdrawRequest
+          ? { label: "Waiting for reassignment", icon: Ban, disabled: true, hint: "You said you can't continue" }
+          : { label: "Can't continue", icon: Ban, tone: "danger", onSelect: () => setGiveUpItem(item) },
+      );
+    }
+    if (canEdit) danger.push({ label: "Remove item", icon: Trash2, tone: "danger", disabled: pending, onSelect: () => removeItem(item.id) });
+    const actions: ActionMenuItem[] = danger.length ? [...menu, "separator", ...danger] : menu;
 
-              return (
-                <li
-                  key={item.id}
-                  id={`item-${item.id}`}
-                  className={cn(
-                    "scroll-mt-20 rounded-[12px] border border-zinc-200 shadow-[0_1px_2px_rgba(16,24,40,0.05)] max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none",
-                    // Waiting for this worker's Accept or Reject: a soft blink (2026-11-15).
-                    workerMustAnswer ? "pending-blink border-amber-200" : "bg-white",
-                  )}
-                >
-                  {/* Compact item (owner request, 2026-11-15): who has it, logo + service + link, status and a
-                      "⋯" menu on one header line; the figures with a ring; who and when on one footer line, with
-                      only the next step as a button. */}
-                  <div className="flex items-start gap-3 px-4 pt-3.5 sm:px-5">
-                    <AssigneeAvatar
-                      name={item.outsourcedWorker?.name ?? item.worker?.fullName ?? null}
-                      onEdit={canAssign ? () => setAssignDialogItem(item) : undefined}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                        <CategoryThumb name={item.category.name} imageUrl={item.category.imageUrl} size={18} className="shrink-0 rounded-[5px]" />
-                        <p className="min-w-0 truncate text-[15px] font-semibold text-zinc-900" title={`${item.category.name} · ${item.service.name}`}>
-                          {item.service.name}
-                        </p>
-                        <StatusBadge tone={ITEM_STATUS_TONE[item.status]} label={ORDER_ITEM_STATUS_LABELS[item.status]} className="px-2 py-0.5" />
-                        <UnreadBadge count={unreadByItem[item.id] ?? 0} onClick={() => setUpdatesItemId(item.id)} />
-                        {item.status === "DONE" && (item.outsourcedWorker || item.worker) ? (
-                          <span
-                            className={cn(
-                              "inline-flex h-6 items-center rounded-full px-2 text-[11px] font-medium",
-                              awaitingAcceptance ? "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200" : "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200",
-                            )}
-                          >
-                            {awaitingAcceptance ? "Awaiting acceptance" : "Delivery accepted"}
-                          </span>
-                        ) : null}
-                      </div>
-                      {(() => {
-                        const parts = itemLinkParts(item.channelLink, item.stats);
-                        return parts ? <ItemLinkLine parts={parts} /> : null;
-                      })()}
-                      {/* The team sees this until someone answers the worker's request (2026-11-11). */}
-                      {canViewAll && item.hasOpenRequest ? (
-                        <button
-                          type="button"
-                          onClick={() => setUpdatesItemId(item.id)}
-                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"
-                        >
-                          <Camera aria-hidden="true" className="size-3.5" />
-                          Screenshots requested · Answer
-                        </button>
-                      ) : null}
-                    </div>
-                    <ActionMenu
-                      label={`Actions for ${item.service.name}`}
-                      className="-mr-1.5 shrink-0"
-                      items={(() => {
-                        const menu: ActionMenuItem[] = [];
-                        if (workerMustAnswer) {
-                          menu.push({ label: "Reject", icon: XCircle, tone: "danger", onSelect: () => setRejectItem(item) });
-                        } else {
-                          menu.push({
-                            label: `${canPostUpdate ? "Post update" : "Updates"}${item.updateCount > 0 ? ` (${item.updateCount})` : ""}`,
-                            icon: MessageSquareText,
-                            onSelect: () => setUpdatesItemId(item.id),
-                          });
-                        }
-                        if (workerView && canPostUpdate && (item.status === "PROCESSING" || item.status === "REFILL")) {
-                          menu.push(
-                            item.hasOpenRequest
-                              ? { label: "Screenshots requested", icon: Camera, disabled: true, hint: "Waiting for the team" }
-                              : { label: "Ask for screenshots", icon: Camera, onSelect: () => setAskItem(item) },
-                          );
-                        }
-                        if (canAssign) menu.push({ label: item.outsourcedWorker || item.worker ? "Change assignee" : "Assign", icon: UserRound, onSelect: () => setAssignDialogItem(item) });
-                        if (canAssign && item.outsourcedWorker && item.status !== "DONE" && item.status !== "CANCELLED") {
-                          menu.push({ label: "Message worker", icon: Send, onSelect: () => setMessageItemId(item.id) });
-                        }
-                        for (const status of orderedNextStatuses) {
-                          const action = workflowAction(item.status, status);
-                          if (action.variant === "accent") continue;
-                          menu.push({
-                            label: action.label,
-                            icon: action.icon,
-                            tone: action.variant === "dangerGhost" ? "danger" : "default",
-                            disabled: pending,
-                            onSelect: () => (status === "CANCELLED" && item.outsourcedWorker ? setCancelDialogItem(item) : changeStatus(item.id, status)),
-                          });
-                        }
-                        // Already paid outside the payments list (2026-11-18): left out of the worker's earnings.
-                        if (canMarkPaid && showCosts && item.workerCost && (item.outsourcedWorker || item.worker)) {
-                          menu.push(
-                            item.workerPaidAt
-                              ? { label: "Mark worker not paid", icon: RotateCcw, disabled: pending, onSelect: () => setWorkerPaid(item.id, false) }
-                              : { label: "Mark worker paid", icon: Banknote, disabled: pending, onSelect: () => setWorkerPaid(item.id, true) },
-                          );
-                        }
-                        if (canEdit) menu.push({ label: "Edit item", icon: Pencil, onSelect: () => openEdit(item) });
-                        const danger: ActionMenuItem[] = [];
-                        if (workerView && canPostUpdate && (item.status === "PROCESSING" || item.status === "REFILL")) {
-                          danger.push(
-                            item.withdrawRequest
-                              ? { label: "Waiting for reassignment", icon: Ban, disabled: true, hint: "You said you can't continue" }
-                              : { label: "Can't continue", icon: Ban, tone: "danger", onSelect: () => setGiveUpItem(item) },
-                          );
-                        }
-                        if (canEdit) danger.push({ label: "Remove item", icon: Trash2, tone: "danger", disabled: pending, onSelect: () => removeItem(item.id) });
-                        return danger.length ? [...menu, "separator", ...danger] : menu;
-                      })()}
-                    />
-                  </div>
+    return { nextSteps, menu: actions, awaitingAcceptance, workerMustAnswer, asAssignedWorkerOnly, doneBlocker, canMarkDone: orderedNextStatuses.includes("DONE") };
+  };
 
-                  <div className="space-y-3 px-4 pb-4 pt-3 sm:px-5">
-                    {item.description ? <p className="text-[13px] text-zinc-600">{item.description}</p> : null}
-
-                    {canViewAll && item.withdrawRequest ? (
-                      <WithdrawBanner
-                        item={item}
-                        canReassign={canAssign && canCreate}
-                        onReassign={() => setReassignItem(item)}
-                        onOpenUpdates={() => setUpdatesItemId(item.id)}
-                      />
-                    ) : null}
-
-                    {item.service.metricType ? (
-                      <ItemFigures item={item} refresh={item.stats ? <RefreshStatsButton itemId={item.id} fetchedAt={item.stats.fetchedAt} /> : null} />
-                    ) : item.stats ? (
-                      <div className="flex justify-end">
-                        <RefreshStatsButton itemId={item.id} fetchedAt={item.stats.fetchedAt} />
-                      </div>
-                    ) : null}
-
-                    {item.stats && hasStatsToShow(item.stats) ? <ItemStatsPanel stats={item.stats} metricType={item.service.metricType} /> : null}
-                  </div>
-
-                  {/* Footer: who and by when on one line, then the next step. */}
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-b-[12px] border-t border-zinc-100 bg-zinc-50/60 px-4 py-2.5 text-[13px] max-sm:rounded-none sm:px-5">
-                    <div className="min-w-0">
-                      <span className="text-zinc-500">Assigned to </span>
-                      <span className="font-medium text-zinc-900">{item.outsourcedWorker?.name ?? item.worker?.fullName ?? "Nobody yet"}</span>
-                      {showCosts && item.workerCost ? <span className="text-zinc-500"> · {item.workerCost} {item.workerCostCurrency}</span> : null}
-                      {!showCosts && asAssignedWorkerOnly && item.workerCost ? (
-                        <span className="ml-1.5 font-semibold tabular-nums text-emerald-700">
-                          {item.workerPaidAt ? "Paid" : "You earn"} {formatPay(item.workerCost, item.workerCostCurrency)}
-                        </span>
-                      ) : null}
-                      {item.workerPaidAt && item.workerCost && showCosts ? <PaidBadge /> : null}
-                      {item.assignedAt && (item.outsourcedWorker || item.worker) ? (
-                        <AssignedSince assignedAt={item.assignedAt} finishedAt={item.status === "DONE" ? item.finishedAt : null} />
-                      ) : null}
-                    </div>
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="text-zinc-500">{canViewAll ? "Worker deadline" : "Deadline"}</span>
-                      <ItemDeadline item={item} canEdit={canEdit} label={canViewAll ? "Worker deadline" : "Deadline"} />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
-                      {orderedNextStatuses.map((status) => {
-                        const action = workflowAction(item.status, status);
-                        if (action.variant !== "accent") return null;
-                        return (
-                          <Button
-                            key={status}
-                            variant="accent"
-                            size="sm"
-                            className="rounded-[8px] max-sm:h-10 max-sm:flex-1"
-                            disabled={pending || (status === "DONE" && doneBlocker !== null)}
-                            title={status === "DONE" && doneBlocker ? doneBlocker : undefined}
-                            onClick={() => {
-                              if (status === "DONE" && item.service.metricType) {
-                                const start = Math.max(0, item.startingCount ?? 0);
-                                const required = Math.max(0, (item.targetCount ?? 0) - start);
-                                const pct = required > 0 ? Math.min(100, Math.round((Math.max(0, (item.currentCount ?? start) - start) / required) * 100)) : 100;
-                                // The team is asked only when short of the target; the worker always, to add a screenshot.
-                                if (asAssignedWorkerOnly || pct < 100) { setConfirmDoneItem({ item, asWorker: asAssignedWorkerOnly }); return; }
-                              }
-                              changeStatus(item.id, status);
-                            }}
-                          >
-                            <action.icon aria-hidden="true" className="size-3.5" />
-                            {action.label}
-                          </Button>
-                        );
-                      })}
-                      {canViewAll && canChangeStatus && awaitingAcceptance && (item.outsourcedWorker || item.worker) ? (
-                        <Button variant="accent" size="sm" className="rounded-[8px] max-sm:h-10 max-sm:flex-1" disabled={pending} onClick={() => acceptDelivery(item.id)}>
-                          <CheckCircle2 aria-hidden="true" className="size-3.5" />
-                          Accept delivery
-                        </Button>
-                      ) : null}
-                    </div>
-                    {doneBlocker && orderedNextStatuses.includes("DONE") ? <p className="w-full text-xs text-zinc-500">{doneBlocker}</p> : null}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-
+  const dialogs = (
+    <>
       {confirmDoneItem ? (
         <ConfirmDoneDialog
           itemId={confirmDoneItem.item.id}
@@ -810,6 +659,17 @@ export function OrderItemsPanel({
         />
       ) : null}
 
+      {deadlineItem ? (
+        <Modal open onClose={() => setDeadlineItem(null)} labelledBy="item-deadline-title" className={MODAL_SHELL}>
+          <div className="px-6 py-5">
+            <h2 id="item-deadline-title" className="text-[15px] font-semibold text-zinc-900">
+              Worker deadline
+            </h2>
+            <p className="mt-0.5 mb-4 text-[13px] text-zinc-500">{deadlineItem.service.name}</p>
+            <ItemDeadline item={deadlineItem} canEdit={canEdit} label="Worker deadline" startEditing onDone={() => setDeadlineItem(null)} />
+          </div>
+        </Modal>
+      ) : null}
       {rejectItem ? <RejectTaskDialog itemId={rejectItem.id} serviceName={rejectItem.service.name} onClose={() => setRejectItem(null)} /> : null}
       {askItem ? <AskScreenshotsDialog itemId={askItem.id} serviceName={askItem.service.name} onClose={() => setAskItem(null)} /> : null}
       {giveUpItem ? (
@@ -837,7 +697,208 @@ export function OrderItemsPanel({
       {cancelDialogItem ? (
         <CancelWithAdjustmentDialog item={cancelDialogItem} onClose={() => setCancelDialogItem(null)} />
       ) : null}
+    </>
+  );
+
+  return {
+    forItem,
+    dialogs,
+    serviceById,
+    openAdd,
+    openAssign: setAssignDialogItem,
+    openReassign: setReassignItem,
+    openDeadline: setDeadlineItem,
+    openUpdates: setUpdatesItemId,
+  };
+}
+
+export function OrderItemsPanel({
+  items,
+  unreadByItem = {},
+  ...options
+}: ItemActionsOptions & {
+  items: readonly OrderItemRow[];
+  /** Unread update notifications per item for the viewer (2026-11-15). */
+  unreadByItem?: Record<string, number>;
+}) {
+  const { canCreate, canEdit, canAssign, canViewAll, showCosts } = options;
+  const { forItem, dialogs, openAdd, openAssign, openReassign, openUpdates } = useItemActions(options);
+
+  const assignedCount = items.filter((item) => item.worker || item.outsourcedWorker).length;
+
+  return (
+    <div>
+      {/* Compact header (owner request, 2026-11-15): "Items (2/3 assigned)", Add on the right. */}
+      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+        <h2 className="text-[15px] font-semibold text-zinc-900">
+          Items
+          {items.length > 0 ? (
+            <span className="ml-1.5 text-[13px] font-normal tabular-nums text-zinc-500">
+              ({assignedCount}/{items.length} assigned)
+            </span>
+          ) : null}
+        </h2>
+        {canCreate && items.length > 0 ? (
+          <Button variant="accent" size="sm" className="rounded-[8px]" onClick={openAdd}>
+            <Plus aria-hidden="true" className="size-3.5" />
+            Add
+          </Button>
+        ) : null}
+      </div>
+      {items.length === 0 ? (
+        <EmptyState
+          title="No items yet"
+          description="Add the first item to this order."
+          action={
+            canCreate ? (
+              <Button variant="accent" className="rounded-[8px]" onClick={openAdd}>
+                + Add item
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          {/* Items as rows divided by hairlines inside the one Items card (2026-11-11):
+              a shadowed card per item inside that card read as boxes in boxes. */}
+          {/* Each item is its own block with a shaded header, a grey gap between them (owner request,
+              2026-11-14: hairlines alone made two items read as one). Full width on phones, so no box in a box. */}
+          <ul className="space-y-3 border-t border-zinc-100 bg-zinc-50/70 p-3 max-sm:space-y-2 max-sm:bg-zinc-100 max-sm:px-0 max-sm:py-2 sm:p-4">
+            {items.map((item) => {
+              const { nextSteps, menu, workerMustAnswer, asAssignedWorkerOnly, doneBlocker, canMarkDone } = forItem(item);
+
+              return (
+                <li
+                  key={item.id}
+                  id={`item-${item.id}`}
+                  className={cn(
+                    "scroll-mt-20 rounded-[12px] border border-zinc-200 shadow-[0_1px_2px_rgba(16,24,40,0.05)] max-sm:rounded-none max-sm:border-x-0 max-sm:shadow-none",
+                    // Waiting for this worker's Accept or Reject: a soft blink (2026-11-15).
+                    workerMustAnswer ? "pending-blink border-amber-200" : "bg-white",
+                  )}
+                >
+                  {/* Compact item (owner request, 2026-11-15): who has it, logo + service + link, status and a
+                      "⋯" menu on one header line; the figures with a ring; who and when on one footer line, with
+                      only the next step as a button. */}
+                  <div className="flex items-start gap-3 px-4 pt-3.5 sm:px-5">
+                    <AssigneeAvatar
+                      name={item.outsourcedWorker?.name ?? item.worker?.fullName ?? null}
+                      onEdit={canAssign ? () => openAssign(item) : undefined}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <CategoryThumb name={item.category.name} imageUrl={item.category.imageUrl} size={18} className="shrink-0 rounded-[5px]" />
+                        <p className="min-w-0 truncate text-[15px] font-semibold text-zinc-900" title={`${item.category.name} · ${item.service.name}`}>
+                          {item.service.name}
+                        </p>
+                        <StatusBadge tone={ITEM_STATUS_TONE[item.status]} label={ORDER_ITEM_STATUS_LABELS[item.status]} className="px-2 py-0.5" />
+                        <UnreadBadge count={unreadByItem[item.id] ?? 0} onClick={() => openUpdates(item.id)} />
+                        <AcceptanceBadge item={item} />
+                      </div>
+                      {(() => {
+                        const parts = itemLinkParts(item.channelLink, item.stats);
+                        return parts ? <ItemLinkLine parts={parts} /> : null;
+                      })()}
+                      {/* The team sees this until someone answers the worker's request (2026-11-11). */}
+                      {canViewAll && item.hasOpenRequest ? (
+                        <button
+                          type="button"
+                          onClick={() => openUpdates(item.id)}
+                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100"
+                        >
+                          <Camera aria-hidden="true" className="size-3.5" />
+                          Screenshots requested · Answer
+                        </button>
+                      ) : null}
+                    </div>
+                    <ActionMenu label={`Actions for ${item.service.name}`} className="-mr-1.5 shrink-0" items={menu} />
+                  </div>
+
+                  <div className="space-y-3 px-4 pb-4 pt-3 sm:px-5">
+                    {item.description ? <p className="text-[13px] text-zinc-600">{item.description}</p> : null}
+
+                    {canViewAll && item.withdrawRequest ? (
+                      <WithdrawBanner
+                        item={item}
+                        canReassign={canAssign && canCreate}
+                        onReassign={() => openReassign(item)}
+                        onOpenUpdates={() => openUpdates(item.id)}
+                      />
+                    ) : null}
+
+                    {item.service.metricType ? (
+                      <ItemFigures item={item} refresh={item.stats ? <RefreshStatsButton itemId={item.id} fetchedAt={item.stats.fetchedAt} /> : null} />
+                    ) : item.stats ? (
+                      <div className="flex justify-end">
+                        <RefreshStatsButton itemId={item.id} fetchedAt={item.stats.fetchedAt} />
+                      </div>
+                    ) : null}
+
+                    {item.stats && hasStatsToShow(item.stats) ? <ItemStatsPanel stats={item.stats} metricType={item.service.metricType} /> : null}
+                  </div>
+
+                  {/* Footer: who and by when on one line, then the next step. */}
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-b-[12px] border-t border-zinc-100 bg-zinc-50/60 px-4 py-2.5 text-[13px] max-sm:rounded-none sm:px-5">
+                    <div className="min-w-0">
+                      <span className="text-zinc-500">Assigned to </span>
+                      <span className="font-medium text-zinc-900">{item.outsourcedWorker?.name ?? item.worker?.fullName ?? "Nobody yet"}</span>
+                      {showCosts && item.workerCost ? <span className="text-zinc-500"> · {item.workerCost} {item.workerCostCurrency}</span> : null}
+                      {!showCosts && asAssignedWorkerOnly && item.workerCost ? (
+                        <span className="ml-1.5 font-semibold tabular-nums text-emerald-700">
+                          {item.workerPaidAt ? "Paid" : "You earn"} {formatPay(item.workerCost, item.workerCostCurrency)}
+                        </span>
+                      ) : null}
+                      {item.workerPaidAt && item.workerCost && showCosts ? <PaidBadge /> : null}
+                      {item.assignedAt && (item.outsourcedWorker || item.worker) ? (
+                        <AssignedSince assignedAt={item.assignedAt} finishedAt={item.status === "DONE" ? item.finishedAt : null} />
+                      ) : null}
+                    </div>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="text-zinc-500">{canViewAll ? "Worker deadline" : "Deadline"}</span>
+                      <ItemDeadline item={item} canEdit={canEdit} label={canViewAll ? "Worker deadline" : "Deadline"} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+                      {nextSteps.map((step) => (
+                        <Button
+                          key={step.label}
+                          variant="accent"
+                          size="sm"
+                          className="rounded-[8px] max-sm:h-10 max-sm:flex-1"
+                          disabled={step.disabled}
+                          title={step.hint}
+                          onClick={step.onSelect}
+                        >
+                          <step.icon aria-hidden="true" className="size-3.5" />
+                          {step.label}
+                        </Button>
+                      ))}
+                    </div>
+                    {doneBlocker && canMarkDone ? <p className="w-full text-xs text-zinc-500">{doneBlocker}</p> : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      {dialogs}
     </div>
+  );
+}
+
+/** Whether the team has accepted a done item's delivery; nothing for other items. */
+export function AcceptanceBadge({ item }: { item: Pick<OrderItemRow, "status" | "deliveryAcceptedAt" | "worker" | "outsourcedWorker"> }) {
+  if (item.status !== "DONE" || (!item.outsourcedWorker && !item.worker)) return null;
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center whitespace-nowrap rounded-full px-2 text-[11px] font-medium",
+        item.deliveryAcceptedAt ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200" : "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200",
+      )}
+    >
+      {item.deliveryAcceptedAt ? "Delivery accepted" : "Awaiting acceptance"}
+    </span>
   );
 }
 
@@ -933,11 +994,25 @@ function AssignedSince({ assignedAt, finishedAt }: { assignedAt: Date; finishedA
  * WORKER's deadline: by default the order deadline minus the gap in
  * Settings → System; once edited here it stays put until reset to automatic.
  */
-function ItemDeadline({ item, canEdit, label }: { item: OrderItemRow; canEdit: boolean; label: string }) {
+function ItemDeadline({
+  item,
+  canEdit,
+  label,
+  startEditing = false,
+  onDone,
+}: {
+  item: OrderItemRow;
+  canEdit: boolean;
+  label: string;
+  /** Opened straight into the picker, in a dialog that `onDone` closes. */
+  startEditing?: boolean;
+  onDone?: () => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState("");
+  const [editing, setEditing] = useState(startEditing);
+  const [value, setValue] = useState(() => (startEditing ? toPktInputValue(item.deadline) : ""));
+  const stopEditing = () => (onDone ? onDone() : setEditing(false));
   const finished = item.status === "DONE" || item.status === "CANCELLED";
 
   if (!item.deadline && !canEdit) return null;
@@ -947,7 +1022,7 @@ function ItemDeadline({ item, canEdit, label }: { item: OrderItemRow; canEdit: b
       const result = await setOrderItemDeadlineAction({ itemId: item.id, deadline });
       if (result.ok) {
         toast.success(result.message);
-        setEditing(false);
+        stopEditing();
         router.refresh();
       } else {
         toast.error(result.error);
@@ -968,7 +1043,7 @@ function ItemDeadline({ item, canEdit, label }: { item: OrderItemRow; canEdit: b
           value={value}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setEditing(false);
+            if (event.key === "Escape") stopEditing();
             if (event.key === "Enter" && value) save(pktInputToIso(value));
           }}
           className="h-8 w-auto rounded-[6px] text-[13px] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
@@ -982,7 +1057,7 @@ function ItemDeadline({ item, canEdit, label }: { item: OrderItemRow; canEdit: b
         >
           {pending ? "Saving…" : "Save"}
         </Button>
-        <Button variant="ghost" size="sm" className="rounded-[6px]" disabled={pending} onClick={() => setEditing(false)}>
+        <Button variant="ghost" size="sm" className="rounded-[6px]" disabled={pending} onClick={stopEditing}>
           Cancel
         </Button>
         {item.deadlineOverridden ? (

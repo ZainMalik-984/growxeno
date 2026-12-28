@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db/prisma";
 import { runTransaction, serviceFailure as failure, type ServiceResult } from "@/lib/db/transaction";
 import { getYoutubeApiKey } from "@/lib/env";
 import { isAssignedToIdentity } from "@/lib/orders/assignment";
+import { completeDeliveredItem } from "@/lib/orders/service";
 import { platformOf } from "@/lib/services/link-field";
 import { SERVICE_METRIC_TYPE_LABELS, type ServiceMetricType } from "@/lib/services/metric-type";
 import { serviceLabel } from "@/lib/services/label";
@@ -210,7 +211,8 @@ export async function readStatsAfterSave(itemId: string, actor: Actor): Promise<
  * The scheduled refresh: every tracked YouTube item whose last attempt is
  * older than the interval in Settings (each updates that day's row). With
  * `dayEnd`, every tracked item, recorded as the close of the day that just
- * ended (the 00:00 PKT cron, 2026-11-13). `orderId` limits it to one order (used
+ * ended (the 00:00 PKT cron, 2026-11-13); that run also completes and accepts
+ * the items that reached their target (2026-12-28). `orderId` limits it to one order (used
  * when someone opens that order). Items run one after another, a few at a
  * time, to stay well inside YouTube's per-second limits.
  */
@@ -247,7 +249,15 @@ export async function refreshDueItemStats(options: { orderId?: string; limit?: n
   const BATCH = 5;
   for (let i = 0; i < due.length; i += BATCH) {
     const results = await Promise.all(
-      due.slice(i, i + BATCH).map((row) => refreshItemStats(row.id, { trigger: "SCHEDULED", actor: null, dayEnd: options.dayEnd }).catch(() => failure("error"))),
+      due.slice(i, i + BATCH).map(async (row) => {
+        const result = await refreshItemStats(row.id, { trigger: "SCHEDULED", actor: null, dayEnd: options.dayEnd }).catch(() => failure("error"));
+        // Only on a count read just now, never on an old one.
+        if (options.dayEnd && result.ok && result.data.value !== null) {
+          const completed = await completeDeliveredItem(row.id).catch(() => failure("error"));
+          if (!completed.ok) console.error(`[youtube-stats] couldn't complete item ${row.id}: ${completed.error}`);
+        }
+        return result;
+      }),
     );
     failed += results.filter((r) => !r.ok).length;
   }

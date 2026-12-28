@@ -65,8 +65,18 @@ export function describeActivity(action: string, summary: string, actorLabel: st
       break;
 
     case "order_item.status_changed":
+      // The daily reading did it (2026-12-28): no person to name.
+      if ((m = /^Marked completed automatically: "(.+?)" on order #\d+ from (.+?) to (.+)$/.exec(summary))) {
+        return { ...base, kind: "item-status", actor: null, verb: "Marked completed automatically", item: m[1]!, detail: { type: "change", from: m[2]!, to: m[3]! }, automatic: true };
+      }
       if ((m = /^(.+?) changed the item status of "(.+?)" on order #\d+ from (.+?) to (.+)$/.exec(summary))) {
         return { ...base, kind: "item-status", actor: m[1]!, verb: "changed the status", item: m[2]!, detail: { type: "change", from: m[3]!, to: m[4]! } };
+      }
+      break;
+
+    case "order_item.delivery_accepted":
+      if ((m = /^Delivery accepted automatically: "(.+?)" on order #\d+: (.+)$/.exec(summary))) {
+        return { ...base, kind: "item-status", actor: null, verb: "Delivery accepted automatically", item: m[1]!, detail: { type: "text", text: m[2]! }, automatic: true };
       }
       break;
 

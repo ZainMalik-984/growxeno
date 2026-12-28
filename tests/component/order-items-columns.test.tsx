@@ -1,13 +1,16 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { FlatOrderItemRow } from "@/lib/orders/queries";
+import type { FlatOrderItemRow, OrderItemRow } from "@/lib/orders/queries";
 
 /** The Items tab's columns: what is left, how long it's been assigned, days to the deadline (2026-12-26). */
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@/lib/orders/actions", () => ({ changeOrderItemStatusAction: vi.fn() }));
+const acceptDelivery = vi.fn<(input: { itemId: string }) => Promise<{ ok: true; message: string }>>(async () => ({ ok: true, message: "ok" }));
+vi.mock("@/lib/orders/actions", () => ({ acceptItemDeliveryAction: (input: { itemId: string }) => acceptDelivery(input) }));
+vi.mock("@/lib/order-updates/actions", () => ({ keepWithWorkerAction: vi.fn() }));
+vi.mock("@/lib/youtube/actions", () => ({ refreshOrderItemStatsAction: vi.fn() }));
 
 const { OrderItemsTable } = await import("@/app/(app)/orders/order-items-table");
 
@@ -76,5 +79,72 @@ describe("Order items table columns", () => {
     localStorage.setItem("orders-items-columns-v2", JSON.stringify({ order: ["service", "channel", "status", "assignee", "start", "current", "completed", "need", "stop", "assigned", "deadline"], visible: ["service", "deadline"] }));
     render(<OrderItemsTable rows={[row]} />);
     expect(screen.getAllByRole("columnheader").slice(0, -1).map((header) => header.textContent)).toEqual(["Service", "Assigned", "Remaining", "Deadline"]);
+  });
+});
+
+describe("Order items table status and actions", () => {
+  const detail = {
+    id: "item-1",
+    service: { id: "s1", name: "Subscribers", metricType: "SUBSCRIBERS" },
+    category: { id: "c1", name: "YouTube", imageUrl: null },
+    worker: null,
+    outsourcedWorker: { id: "w1", name: "Zia" },
+    channelLink: null,
+    startingCount: 100,
+    currentCount: 1100,
+    targetCount: 1100,
+    workerCost: "250",
+    workerCostCurrency: "PKR",
+    status: "DONE",
+    deadline: null,
+    deliveryAcceptedAt: null,
+    workerPaidAt: null,
+    updateCount: 0,
+    hasOpenRequest: false,
+    withdrawRequest: null,
+    stats: null,
+  } as unknown as OrderItemRow;
+  const actions = {
+    services: [],
+    outsourcedWorkers: [],
+    currentUserId: "u1",
+    currentOutsourcedWorkerId: null,
+    canCreate: true,
+    canEdit: true,
+    canAssign: true,
+    canChangeStatus: true,
+    canViewAll: true,
+    showCosts: true,
+    canMarkPaid: true,
+  };
+  const table = (item: OrderItemRow) => render(<OrderItemsTable rows={[{ ...row, status: item.status }]} details={{ "item-1": item }} actions={actions} />);
+  const menu = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Actions for item #1" }));
+    return within(screen.getByRole("menu", { name: "Actions for item #1" }));
+  };
+
+  it("says a done item is awaiting acceptance, and accepts it from the row's menu", () => {
+    table(detail);
+    expect(screen.getByText("Awaiting acceptance")).toBeInTheDocument();
+    const list = menu();
+    expect(list.getAllByRole("menuitem").map((entry) => entry.textContent)).toEqual([
+      "View order",
+      "Accept delivery",
+      "Post update",
+      "Change assignee",
+      "Send to refill",
+      "Cancel item",
+      "Mark worker paid",
+      "Edit item",
+      "Remove item",
+    ]);
+    fireEvent.click(list.getByRole("menuitem", { name: "Accept delivery" }));
+    expect(acceptDelivery).toHaveBeenCalledWith({ itemId: "item-1" });
+  });
+
+  it("says when the delivery is accepted, and offers it no more", () => {
+    table({ ...detail, deliveryAcceptedAt: new Date() });
+    expect(screen.getByText("Delivery accepted")).toBeInTheDocument();
+    expect(menu().queryByRole("menuitem", { name: "Accept delivery" })).toBeNull();
   });
 });

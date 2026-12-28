@@ -17,13 +17,14 @@ import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { isAssignedToIdentity } from "./assignment";
 import { taskPath } from "./assignment-message";
 import { computeAssignmentCost } from "./rate";
-import { completionBlocker } from "./completion";
+import { completionBlocker, isCheckedOnYoutube } from "./completion";
 import {
   canTransitionItem,
   canTransitionOrder,
   deriveOrderStatus,
   ORDER_ITEM_STATUS_LABELS,
   ORDER_STATUS_LABELS,
+  OPEN_ITEM_STATUSES,
 } from "./state-machine";
 import { safeExternalHref } from "./safe-href";
 import { linkFieldFor, platformOf } from "@/lib/services/link-field";
@@ -48,15 +49,16 @@ export type { ServiceResult };
  * `src/lib/access/service.ts`.
  */
 
+/** `actor` is null for what the system does by itself. */
 async function logActivity(
   tx: TransactionClient,
   orderId: string,
-  actor: Actor,
+  actor: Actor | null,
   action: string,
   summary: string,
 ): Promise<void> {
   await tx.orderActivity.create({
-    data: { orderId, actorId: actor.user.id, actorLabel: actor.user.fullName, action, summary },
+    data: { orderId, actorId: actor?.user.id ?? null, actorLabel: actor?.user.fullName ?? "Automatic", action, summary },
   });
 }
 
@@ -66,7 +68,7 @@ async function logActivity(
  * change. Called inside every transaction that changes an item's status,
  * assignment or existence, so the order can never disagree with its items.
  */
-async function refreshOrderStatus(tx: TransactionClient, orderId: string, actor: Actor): Promise<void> {
+async function refreshOrderStatus(tx: TransactionClient, orderId: string, actor: Actor | null): Promise<void> {
   const order = await tx.order.findUnique({
     where: { id: orderId },
     select: {
@@ -856,6 +858,106 @@ export async function changeOrderItemStatus(
       );
     }
     await refreshOrderStatus(tx, item.orderId, actor);
+  });
+}
+
+/**
+ * The daily reading closes what YouTube shows as fully delivered (owner request,
+ * 2026-12-28): any open item that reached its target (Pending too, whether or
+ * not the worker pressed Accept) is marked Done and its delivery accepted, as is
+ * a Done one still waiting. Only counts the public API reports are checked
+ * (completion.ts). Call it right after a fresh reading.
+ */
+export async function completeDeliveredItem(itemId: string): Promise<ServiceResult> {
+  return runTransaction(async (tx) => {
+    const item = await tx.orderItem.findUnique({
+      where: { id: itemId },
+      select: {
+        orderId: true,
+        status: true,
+        startingCount: true,
+        currentCount: true,
+        targetCount: true,
+        workerId: true,
+        outsourcedWorkerId: true,
+        finishedAt: true,
+        deliveryAcceptedAt: true,
+        workerCost: true,
+        workerCostCurrency: true,
+        order: { select: { orderNumber: true } },
+        service: { select: { name: true, metricType: true } },
+        category: { select: { name: true } },
+        outsourcedWorker: { select: { name: true, userId: true } },
+      },
+    });
+    if (!item) return;
+    const metricType = item.service.metricType as ServiceMetricType | null;
+    const { currentCount, targetCount } = item;
+    if (!isCheckedOnYoutube(metricType, item.category.name)) return;
+    // A target at or below the starting count asks for nothing: leave it to a person.
+    if (currentCount === null || targetCount === null || targetCount <= (item.startingCount ?? 0) || currentCount < targetCount) return;
+
+    const completes = OPEN_ITEM_STATUSES.includes(item.status);
+    const assigned = Boolean(item.workerId || item.outsourcedWorkerId);
+    const accepts = assigned && (completes || (item.status === "DONE" && !item.deliveryAcceptedAt));
+    if (!completes && !accepts) return;
+
+    const now = new Date();
+    await tx.orderItem.update({
+      where: { id: itemId },
+      data: {
+        ...(completes ? { status: "DONE" as const, finishedAt: now } : {}),
+        ...(accepts ? { deliveryAcceptedAt: now, deliveryAcceptedById: null } : {}),
+      },
+    });
+
+    const label = serviceLabel(item.service.name, item.category.name);
+    const reached = `YouTube shows ${currentCount.toLocaleString("en-US")} of ${targetCount.toLocaleString("en-US")} ${SERVICE_METRIC_TYPE_LABELS[metricType!].toLowerCase()}`;
+    const record = async (action: string, summary: string, newValue: { status: "DONE" } | { itemId: string }) => {
+      await logActivity(tx, item.orderId, null, action, summary);
+      await recordAudit(tx, { actorUserId: null, actorEmail: null, action, entityType: "Order", entityId: item.orderId, summary, newValue });
+    };
+    if (completes) {
+      await record(
+        "order_item.status_changed",
+        `Marked completed automatically: "${label}" on order #${item.order.orderNumber} from ${ORDER_ITEM_STATUS_LABELS[item.status]} to ${ORDER_ITEM_STATUS_LABELS.DONE}`,
+        { status: "DONE" },
+      );
+    }
+    if (accepts) {
+      await record(
+        "order_item.delivery_accepted",
+        `Delivery accepted automatically: "${label}" on order #${item.order.orderNumber}: ${reached}`,
+        { itemId },
+      );
+      if (item.outsourcedWorker?.userId) {
+        const pay = item.workerCost ? ` ${item.workerCost.toString()} ${item.workerCostCurrency} is now in your balance.` : "";
+        await emitNotificationEvent(
+          tx,
+          "ORDER_COMPLETED",
+          [
+            {
+              userId: item.outsourcedWorker.userId,
+              title: `Delivery accepted: ${label}`,
+              message: `Your work on "${label}" for order #${item.order.orderNumber} was accepted.${pay}`,
+              entityType: "Order",
+              entityId: item.orderId,
+              actionUrl: DASHBOARD_PATH,
+            },
+          ],
+          { orderId: item.orderId, orderItemId: itemId },
+        );
+      }
+    }
+    // In the item's own updates too, where a worker's "Marked as done." appears.
+    await tx.orderItemUpdate.create({
+      data: {
+        orderItemId: itemId,
+        authorLabel: "Automatic",
+        body: `${completes ? "Marked completed" : "Delivery accepted"} automatically: ${reached}.`,
+      },
+    });
+    if (completes) await refreshOrderStatus(tx, item.orderId, null);
   });
 }
 

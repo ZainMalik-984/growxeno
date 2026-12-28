@@ -121,7 +121,8 @@ Vercel functions don't stay alive, so there:
    Vercel sends `Authorization: Bearer $CRON_SECRET` automatically. `dayEnd=1` reads every tracked
    item and records it as the close of the Pakistan day that just ended (history keeps one row per
    item per day). Hobby plans run a daily cron once a day, possibly up to an hour late; the reading
-   still lands on the previous day.
+   still lands on the previous day. This run also marks Done, and accepts the delivery of, every item whose
+   count reached its target.
 
 Any other scheduler works the same way: `GET /api/cron/youtube-stats?dayEnd=1` with that header at
 19:00 UTC. Without `dayEnd=1` it refreshes only items due by the interval in Settings, each updating
