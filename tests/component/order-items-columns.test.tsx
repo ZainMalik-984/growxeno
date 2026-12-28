@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FlatOrderItemRow } from "@/lib/orders/queries";
@@ -19,8 +19,11 @@ const row = {
   serviceTitle: "Subscribers",
   categoryImageUrl: null,
   channelLink: null,
+  linkStats: null,
   status: "PROCESSING",
   outsourcedWorker: { id: "w1", name: "Zia" },
+  workerName: null,
+  workerPaid: false,
   startingCount: 100,
   currentCount: 400,
   targetCount: 1100,
@@ -47,6 +50,26 @@ describe("Order items table columns", () => {
     render(<OrderItemsTable rows={[{ ...late, status: "DONE" }]} />);
     expect(screen.queryByText(/overdue/)).toBeNull();
     expect(screen.getByRole("cell", { name: "0" })).toBeInTheDocument();
+  });
+
+  it("offers the handle, channel ID and Studio links of a YouTube channel in a menu", () => {
+    const youtube = { ...row, channelLink: "https://www.youtube.com/@mkbhd", linkStats: { kind: "CHANNEL" as const, sourceId: "UC123", title: "MKBHD" } };
+    render(<OrderItemsTable rows={[youtube]} />);
+    expect(screen.getByRole("link", { name: "@mkbhd" })).toHaveAttribute("href", "https://www.youtube.com/@mkbhd");
+    fireEvent.click(screen.getByRole("button", { name: "Links for item #1" }));
+    const links = within(screen.getByRole("menu", { name: "Links for item #1" })).getAllByRole("menuitem");
+    expect(links.map((link) => link.textContent)).toEqual(["@mkbhd", "Channel ID link", "Studio analytics"]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "https://www.youtube.com/@mkbhd",
+      "https://www.youtube.com/channel/UC123",
+      "https://studio.youtube.com/channel/UC123/analytics/tab-overview/period-default",
+    ]);
+    for (const link of links) expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("adds no link menu when there is only the link itself", () => {
+    render(<OrderItemsTable rows={[{ ...row, channelLink: "https://instagram.com/someone" }]} />);
+    expect(screen.queryByRole("button", { name: /Links for item/ })).toBeNull();
   });
 
   it("adds the new columns to a saved choice without bringing hidden ones back", () => {

@@ -285,6 +285,15 @@ describe("Order filters on a phone", () => {
     expect(replace).toHaveBeenCalledWith("/orders?sort=date", { scroll: false });
   });
 
+  it("puts the worker and pay filters beside the search on the Items tab", async () => {
+    const user = userEvent.setup();
+    search = "mode=items";
+    render(<OrderFilterBar initialSearch="" {...pickers} showPay inline />);
+    expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Unpaid" }));
+    expect(replace).toHaveBeenLastCalledWith("/orders?mode=items&pay=unpaid", { scroll: false });
+  });
+
   it("shows a dashboard date filter as a pill that removes it", async () => {
     const user = userEvent.setup();
     search = "overdue=1";

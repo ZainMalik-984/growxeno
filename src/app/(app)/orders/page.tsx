@@ -87,6 +87,8 @@ const searchParamsSchema = z.object({
   mode: z.enum(["orders", "items"]).catch("orders"),
   // Filter for the Order Items view: maps to OrderItemStatus.
   itemStatus: z.enum(["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"]).optional().catch(undefined),
+  // Items view: whether the worker's pay for the item is marked as paid.
+  pay: z.enum(["paid", "unpaid"]).optional().catch(undefined),
   // A task opened from its accept link (2026-11-11): shows that task's popup.
   open: z.uuid().optional().catch(undefined),
   // Which assignment that link was sent for (2026-12-20); see taskLinkState.
@@ -178,7 +180,16 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     unreadUpdatesByItem(actor.user.id),
     isItemsMode && !showTasks
       ? listFlatOrderItems(
-          { outsourcedWorkerId: params.outsourcedWorker, itemStatus: params.itemStatus ?? undefined, page: params.page, pageSize: params.size, expand: true },
+          {
+            search: params.q,
+            outsourcedWorkerId: params.outsourcedWorker,
+            itemStatus: params.itemStatus ?? undefined,
+            // What workers are paid is a cost: only those who may see it filter by it.
+            workerPay: visibility.costs ? params.pay : undefined,
+            page: params.page,
+            pageSize: params.size,
+            expand: true,
+          },
           orderScope,
         )
       : Promise.resolve(null),
@@ -349,9 +360,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               categories={[]}
               showSource={false}
               showRequests={false}
+              showPay={visibility.costs}
+              inline
             />
             <OrderItemsTable
-              rows={flatItemsResult.rows}
+              rows={visibility.costs ? flatItemsResult.rows : flatItemsResult.rows.map((row) => ({ ...row, workerPaid: false }))}
               canChangeStatus={canChangeItemStatus}
               footer={<ListPager result={flatItemsResult} shown={flatItemsResult.rows.length} noun="item" buildHref={buildHref} />}
             />
@@ -593,7 +606,7 @@ function sortHref(params: Record<string, unknown>, sort: "deadline" | "-deadline
 function modeHref(params: Record<string, unknown>, mode: "orders" | "items"): string {
   const url = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    if (key === "mode" || key === "page" || key === "itemStatus" || key === "status" || value === undefined) continue;
+    if (key === "mode" || key === "page" || key === "itemStatus" || key === "pay" || key === "status" || value === undefined) continue;
     if (key === "size" && value === ORDERS_PAGE_SIZE) continue;
     url.set(key, String(value));
   }

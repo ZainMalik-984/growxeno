@@ -700,6 +700,9 @@ export type BoardItemRow = {
 export const BOARD_ITEM_LIMIT = 300;
 
 export type FlatOrderItemFilters = {
+  search?: string;
+  /** Items with a worker and pay set, by whether it is marked as paid; unpaid leaves out cancelled ones. */
+  workerPay?: "paid" | "unpaid";
   outsourcedWorkerId?: string;
   itemStatus?: OrderItemStatus | OrderItemStatus[];
   page?: number;
@@ -716,8 +719,13 @@ export type FlatOrderItemRow = {
   serviceTitle: string;
   categoryImageUrl: string | null;
   channelLink: string | null;
+  /** What was read from a YouTube link, for its other links; null for other platforms. */
+  linkStats: Pick<ItemStats, "kind" | "sourceId" | "title"> | null;
   status: OrderItemStatus;
   outsourcedWorker: { id: string; name: string } | null;
+  /** The employee doing it, when it is not an outsourced worker. */
+  workerName: string | null;
+  workerPaid: boolean;
   startingCount: number | null;
   targetCount: number | null;
   currentCount: number | null;
@@ -744,6 +752,28 @@ export async function listFlatOrderItems(
   if (filters.itemStatus) {
     and.push({ status: Array.isArray(filters.itemStatus) ? { in: filters.itemStatus } : filters.itemStatus });
   }
+  if (filters.workerPay) {
+    and.push({ workerCost: { not: null }, OR: [{ workerId: { not: null } }, { outsourcedWorkerId: { not: null } }] });
+    and.push(filters.workerPay === "paid" ? { workerPaidAt: { not: null } } : { workerPaidAt: null, status: { not: "CANCELLED" } });
+  }
+  const search = filters.search?.trim();
+  if (search) {
+    const contains = { contains: search, mode: "insensitive" as const };
+    and.push({
+      OR: [
+        ...(/^\d{1,9}$/.test(search) ? [{ order: { orderNumber: Number(search) } }] : []),
+        // As in the orders list: an assigned worker's search never reaches the order's own details.
+        ...(scope.mode === "ASSIGNED" ? [] : [{ order: { externalReference: contains } }, { order: { customer: { name: contains } } }]),
+        { channelLink: contains },
+        { statsTitle: contains },
+        { description: contains },
+        { service: { name: contains } },
+        { category: { name: contains } },
+        { worker: { fullName: contains } },
+        { outsourcedWorker: { name: contains } },
+      ],
+    });
+  }
   if (scope.mode === "ASSIGNED") and.push(assignedItemWhere(scope));
   const where: Prisma.OrderItemWhereInput = and.length > 0 ? { AND: and } : {};
 
@@ -762,9 +792,14 @@ export async function listFlatOrderItems(
         currentCount: true,
         deadline: true,
         assignedAt: true,
+        statsSourceId: true,
+        statsSourceKind: true,
+        statsTitle: true,
         order: { select: { id: true, orderNumber: true } },
         service: { select: { name: true, category: { select: { name: true, imagePath: true } } } },
         outsourcedWorker: { select: { id: true, name: true } },
+        worker: { select: { fullName: true } },
+        workerPaidAt: true,
       },
       // The id settles items created together, so a longer page starts with the same rows.
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -785,8 +820,18 @@ export async function listFlatOrderItems(
     serviceTitle: item.service.name,
     categoryImageUrl: categoryImageUrl(item.service.category.imagePath),
     channelLink: item.channelLink,
+    linkStats:
+      platformOf(item.service.category.name) === "youtube" && item.channelLink
+        ? {
+            kind: item.statsSourceKind === "CHANNEL" || item.statsSourceKind === "VIDEO" ? item.statsSourceKind : null,
+            sourceId: item.statsSourceId,
+            title: item.statsTitle,
+          }
+        : null,
     status: item.status,
     outsourcedWorker: item.outsourcedWorker,
+    workerName: item.worker?.fullName ?? null,
+    workerPaid: item.workerPaidAt !== null,
     startingCount: item.startingCount,
     targetCount: item.targetCount,
     currentCount: item.currentCount,

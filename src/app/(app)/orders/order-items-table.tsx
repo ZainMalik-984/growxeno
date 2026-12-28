@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactNode } from "react";
-import { CheckCircle2, Eye, RotateCcw, XCircle } from "lucide-react";
+import { AtSign, BarChart3, CheckCircle2, Eye, Link2, RotateCcw, XCircle, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/ui/status-dot";
@@ -9,6 +9,7 @@ import { Card, PHONE_FLUSH } from "@/components/ui/card";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
 import { canTransitionItem, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { safeExternalHref } from "@/lib/orders/safe-href";
+import { itemLinkParts, type ItemLinkParts } from "@/lib/youtube/link-parts";
 import { daysAgoLabel, daysLeftLabel } from "@/lib/time/pkt";
 import { useNowMinute } from "@/components/ui/deadline";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,17 @@ const ALL_COLS: { key: ColKey; label: string }[] = [
 
 const DEFAULT_VISIBLE: ColKey[] = ["service", "channel", "status", "assignee", "assignedDays", "current", "need", "remaining", "stop", "deadline"];
 const LS_KEY = "orders-items-columns-v2";
+
+/** The ways to open a YouTube link; empty when there is only the link itself. */
+function linkMenu(parts: ItemLinkParts | null): ActionMenuItem[] {
+  if (!parts || (!parts.idHref && !parts.studioHref)) return [];
+  const item = (label: string, icon: LucideIcon, href: string) => ({ label, icon, href, external: true });
+  return [
+    item(parts.label, parts.label.startsWith("@") ? AtSign : Link2, parts.href),
+    ...(parts.idHref ? [item(parts.idHref.includes("/channel/") ? "Channel ID link" : "Video link", Link2, parts.idHref)] : []),
+    ...(parts.studioHref ? [item("Studio analytics", BarChart3, parts.studioHref)] : []),
+  ];
+}
 
 /** Still to deliver: nothing once done; unknown without a target and a count, or once cancelled. */
 function remainingOf(row: FlatOrderItemRow): number | null {
@@ -107,6 +119,10 @@ export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { row
               <tbody className="divide-y divide-zinc-100">
                 {rows.map((row) => {
                   const href = row.channelLink ? safeExternalHref(row.channelLink) : null;
+                  const parts = itemLinkParts(row.channelLink, row.linkStats);
+                  const links = linkMenu(parts);
+                  // A YouTube link reads as its @handle (or title); other platforms keep the address.
+                  const linkText = row.linkStats ? parts?.label : row.channelLink?.replace(/^https?:\/\/(www\.)?/, "");
                   const need = row.targetCount != null && row.startingCount != null ? row.targetCount - row.startingCount : null;
                   const progress =
                     row.startingCount != null && row.targetCount != null && row.currentCount != null && row.targetCount > row.startingCount
@@ -157,9 +173,12 @@ export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { row
                             return (
                               <td key={c.key} className="px-3 py-3">
                                 {href ? (
-                                  <a href={href} target="_blank" rel="noopener noreferrer" title={row.channelLink ?? undefined} className="block max-w-56 truncate text-indigo-600 hover:underline">
-                                    {row.channelLink?.replace(/^https?:\/\/(www\.)?/, "")}
-                                  </a>
+                                  <div className="flex items-center gap-1">
+                                    <a href={href} target="_blank" rel="noopener noreferrer" title={row.channelLink ?? undefined} className="block max-w-56 truncate text-indigo-600 hover:underline">
+                                      {linkText}
+                                    </a>
+                                    {links.length > 0 && <ActionMenu label={`Links for item #${row.orderNumber}`} items={links} icon={Link2} className="shrink-0" buttonClassName="size-6" />}
+                                  </div>
                                 ) : (
                                   <span className="text-zinc-400">—</span>
                                 )}
@@ -172,7 +191,14 @@ export function OrderItemsTable({ rows, canChangeStatus = false, footer }: { row
                               </td>
                             );
                           case "assignee":
-                            return <td key={c.key} className="px-3 py-3 text-zinc-700">{row.outsourcedWorker?.name ?? <span className="text-zinc-400">—</span>}</td>;
+                            return (
+                              <td key={c.key} className="px-3 py-3 text-zinc-700">
+                                {row.outsourcedWorker?.name ?? row.workerName ?? <span className="text-zinc-400">—</span>}
+                                {row.workerPaid && (
+                                  <span className="ml-1.5 inline-block rounded-full bg-emerald-50 px-1.5 py-0.5 align-middle text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">Paid</span>
+                                )}
+                              </td>
+                            );
                           case "start":
                             return <td key={c.key} className="px-3 py-3 tabular-nums text-zinc-700">{num(row.startingCount)}</td>;
                           case "current":
