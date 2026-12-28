@@ -35,6 +35,7 @@ Realtime) are closed to the browser key by RLS and are audited by `pnpm security
 | `/daily-stats/export` | GET | `daily_stats.export`, scoped like the list (own rows unless `daily_stats.view.all`) | CSV |
 | `/api/cron/youtube-stats` | GET | the scheduler only: `Authorization: Bearer $CRON_SECRET` (compared in constant time; refused when `CRON_SECRET` is unset). Public to the proxy, so a cron job without a session reaches it | JSON `{ checked, failed, skipped? }` — refreshes YouTube stats on items older than the interval in Settings (2026-11-10) |
 | `/api/item-updates/[updateId]/[index]` | GET | a signed-in user who can see the order item the update was posted on (`orders.view.all`, or the item's own worker) | the screenshot (WebP) from the private `item-updates` bucket, `Cache-Control: private`. 404 when it doesn't exist **or** the viewer may not see it, so it never confirms an image exists (2026-11-11) |
+| `/api/payment-receipts/[paymentId]/[fileId]` | GET | a signed-in user with `finance.worker_payments.view`, or the outsourced worker the payment went to | the receipt screenshot (WebP) from the private `payment-receipts` bucket, `Cache-Control: private`. 404 when it doesn't exist or the viewer may not see it (2026-12-28) |
 | `/auth/callback` | GET | anyone holding an emailed one-time link | redirect only — verifies the token, then redirects to a same-site path (`safeRedirectPath` rejects `//host`, `/\host`, control characters). Returns no data |
 
 An anonymous request to any of them (except the cron route, which checks its own secret) is redirected
@@ -125,7 +126,7 @@ removed entirely along with `src/lib/buyers/*`, post-Phase-10 (2026-09-28, owner
 | `getAssignmentMessageAction` | `orders.assign` — "Message worker": the prefilled WhatsApp link again; `resendEmail: true` sends the email once more (logged in `message_logs`) |
 | `changeOrderItemStatusAction` | `orders.change_status`; marking done reads YouTube first, and a worker can mark a YouTube subscribers/views/likes/comments item done only once the count reaches the target |
 | `acceptItemDeliveryAction` | `orders.change_status` + `orders.view.all` — accepts a done item's delivery, which puts its pay in the worker's balance; notifies the worker |
-| `setItemWorkerPaidAction` | `finance.worker_payments.manage` — marks an item's worker pay as already paid, or not (2026-11-18). A flag only: the item's pay is left out of the worker's earnings and balance; no payment record is created. Needs an assigned worker and, to mark paid, a pay amount. Logged in the order's activity and the audit log |
+| `setItemWorkerPaidAction` | `finance.worker_payments.manage` — marks an item's worker pay as already paid, or not (2026-11-18). No payment record is created. Needs an assigned worker and, to mark paid, a pay amount. When the worker holds credit it first answers with a question (`method`: use the credit, or paid separately); undoing a task paid by a payment asks first (`release`) and returns the money to credit (2026-12-28). Logged in the order's activity and the audit log |
 | `updateOrderItemProgressAction` | `orders.change_status` — narrowed further in the service to the assigned worker (their own item only) or `orders.view.all` |
 | `cancelOrderItemWithAdjustedCostAction` | `orders.change_status` |
 | `rejectTaskAction` | `orders.change_status`, then only the item's assigned worker, and only before accepting: unassigns the task (no worker, no cost), notifies the team with the optional reason (2026-11-12) |
@@ -226,9 +227,11 @@ These check with `requirePermission`, so a refusal redirects to `/forbidden` ins
 | `setExpenseCategoryActiveAction` | `finance.expenses.edit` |
 | `createExpenseAction` | `finance.expenses.create` |
 | `updateExpenseAction` | `finance.expenses.edit` |
-| `createWorkerPaymentAction` | `finance.worker_payments.manage` |
-| `updateWorkerPaymentAction` | `finance.worker_payments.manage` |
-| `deleteWorkerPaymentAction` | `finance.worker_payments.manage` |
+| `getPayContextAction` | `finance.worker_payments.manage` — a worker's unpaid tasks, unused credit and payment details, for the payment dialog |
+| `createWorkerPaymentAction` | `finance.worker_payments.manage` — form data: `data` (JSON) and `receipts` files. For an outsourced worker it pays tasks as `mode` says; refused if the outcome differs from the dialog's preview |
+| `applyWorkerCreditAction` | `finance.worker_payments.manage` — pays tasks from credit, with no new payment |
+| `updateWorkerPaymentAction` | `finance.worker_payments.manage` — form data. The amount can't go below what is on tasks; worker and currency are locked while it covers any |
+| `deleteWorkerPaymentAction` | `finance.worker_payments.manage` — its tasks become unpaid again |
 
 `createBuyerPaymentAction`/`updateBuyerPaymentAction`/`deleteBuyerPaymentAction` were removed with
 Buyer, post-Phase-10 (2026-09-28). `setOrderRefundedAction` (removed 2026-11-03: refunds are now the "Refunded / Cancelled" order status) had moved off `finance.buyer_payments.manage`

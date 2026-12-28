@@ -270,10 +270,15 @@ Expense           id, amount+currency, categoryId→ExpenseCategory, date(calend
                   — NO delete path anywhere (D8: edit in place, audit log keeps history)
 
 WorkerPayment     id, workerId?→User XOR outsourcedWorkerId?→OutsourcedWorker (same XOR pattern as
-                  OrderItem), amount+currency, paymentDate, reference?, notes?, createdById→User
-                  — a LUMP SUM, not itemized per Order Item (the owner pays periodically for
-                    everything completed since the last payment) — no order/order-item FK at all.
-                    Hard delete allowed (D8)
+                  OrderItem), amount+currency, paymentDate, reference?, notes?, receiptPaths[],
+                  requestId?(unique), createdById→User. Hard delete allowed (D8)
+
+WorkerPaymentAllocation
+                  paymentId→WorkerPayment(restrict), orderItemId→OrderItem(cascade), amount
+                  — which money paid which task (2026-12-28). A task is paid in full or not at all;
+                    a payment's unused money is the worker's credit. EVERY change to a task's pay or
+                    worker goes through src/lib/finance/settlement.ts (lock the worker first).
+                    workerPaidAt with no allocation = marked paid outside payments
 ```
 
 BuyerPayment (money received from a Buyer) existed here through Phase 10 and was removed entirely

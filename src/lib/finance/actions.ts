@@ -7,12 +7,12 @@ import { authorizeAction } from "@/lib/auth/authorize";
 import {
   createExpense,
   createExpenseCategory,
-  createWorkerPayment,
-  deleteWorkerPayment,
   setExpenseCategoryActive,
   updateExpense,
-  updateWorkerPayment,
 } from "./service";
+import { getPayContext, paymentExists, type PayContext } from "./pay-context";
+import { applyWorkerCredit, createWorkerPayment, deleteWorkerPayment, updateWorkerPayment } from "./payment-service";
+import { removeReceipts, storeReceipts } from "./receipts";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -116,36 +116,115 @@ const workerPaymentInputSchema = z.object({
   notes: z.string().trim().max(2000).optional(),
 });
 
-export async function createWorkerPaymentAction(input: unknown): Promise<ActionResult> {
-  const parsed = workerPaymentInputSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." };
+/** Which tasks to pay, and what the dialog showed that would come to. */
+const taskChoiceSchema = z.object({
+  mode: z.enum(["lump", "tasks"]),
+  taskIds: z.array(uuid).max(1000),
+  expected: z.object({ paid: z.array(uuid).max(1000), left: z.number().int().min(0) }).nullable(),
+});
 
-  const auth = await authorizeAction("finance.worker_payments.manage");
-  if (!auth.ok) return { ok: false, error: auth.message };
+const newPaymentSchema = workerPaymentInputSchema.extend(taskChoiceSchema.shape).extend({ requestId: uuid });
+const paymentChangeSchema = idSchema.extend(workerPaymentInputSchema.shape).extend({ removeReceiptIds: z.array(uuid).max(20) });
 
-  const result = await createWorkerPayment(auth.actor, { ...parsed.data, paymentDate: toDate(parsed.data.paymentDate) });
-  if (!result.ok) return { ok: false, error: result.error };
-  revalidatePath("/finance/worker-payments");
-  revalidatePath("/finance");
-  return { ok: true, message: "Payment recorded." };
+/** A payment comes as form data so the receipt images travel with it: the fields as JSON, then the files. */
+function readPaymentForm(formData: unknown): { data: unknown; files: File[] } | null {
+  if (!(formData instanceof FormData)) return null;
+  const raw = formData.get("data");
+  if (typeof raw !== "string") return null;
+  try {
+    const files = formData.getAll("receipts").filter((value): value is File => value instanceof File && value.size > 0);
+    return { data: JSON.parse(raw), files };
+  } catch {
+    return null;
+  }
 }
 
-export async function updateWorkerPaymentAction(input: unknown): Promise<ActionResult> {
-  const parsed = idSchema.extend(workerPaymentInputSchema.shape).safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." };
+function revalidatePayments(outsourcedWorkerId: string | null | undefined): void {
+  revalidatePath("/finance/worker-payments");
+  revalidatePath("/finance");
+  revalidatePath("/dashboard");
+  if (outsourcedWorkerId) revalidatePath(`/outsourced-workers/${outsourcedWorkerId}`);
+}
+
+const taskCount = (count: number) => `${count} task${count === 1 ? "" : "s"} marked paid`;
+
+/** What the payment dialog needs about one worker: tasks, credit and how to pay them. */
+export async function getPayContextAction(input: unknown): Promise<{ ok: true; context: PayContext } | { ok: false; error: string }> {
+  const parsed = z.object({ outsourcedWorkerId: uuid }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
 
   const auth = await authorizeAction("finance.worker_payments.manage");
   if (!auth.ok) return { ok: false, error: auth.message };
 
-  const result = await updateWorkerPayment(auth.actor, parsed.data.id, {
+  return { ok: true, context: await getPayContext(parsed.data.outsourcedWorkerId) };
+}
+
+export async function createWorkerPaymentAction(formData: unknown): Promise<ActionResult> {
+  const form = readPaymentForm(formData);
+  const parsed = newPaymentSchema.safeParse(form?.data);
+  if (!form || !parsed.success) return { ok: false, error: parsed.error?.issues[0]?.message ?? "Invalid request." };
+
+  const auth = await authorizeAction("finance.worker_payments.manage");
+  if (!auth.ok) return { ok: false, error: auth.message };
+
+  const stored = await storeReceipts(parsed.data.requestId, form.files);
+  if (!stored.ok) return { ok: false, error: stored.error };
+
+  let result;
+  try {
+    result = await createWorkerPayment(auth.actor, {
+      ...parsed.data,
+      paymentDate: toDate(parsed.data.paymentDate),
+      receiptPaths: stored.paths,
+    });
+  } catch (error) {
+    // The save may or may not have happened; only drop the files if it did not.
+    if (!(await paymentExists(parsed.data.requestId))) await removeReceipts(stored.paths);
+    throw error;
+  }
+  if (!result.ok || result.data.duplicate) await removeReceipts(stored.paths);
+  if (!result.ok) return { ok: false, error: result.error };
+  revalidatePayments(parsed.data.outsourcedWorkerId);
+  return { ok: true, message: result.data.paid > 0 ? `Payment recorded. ${taskCount(result.data.paid)}.` : "Payment recorded." };
+}
+
+/** Pays tasks from the credit already held, without a new payment. */
+export async function applyWorkerCreditAction(input: unknown): Promise<ActionResult> {
+  const parsed = taskChoiceSchema.extend({ outsourcedWorkerId: uuid, currency: currencyCode }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+
+  const auth = await authorizeAction("finance.worker_payments.manage");
+  if (!auth.ok) return { ok: false, error: auth.message };
+
+  const result = await applyWorkerCredit(auth.actor, parsed.data);
+  if (!result.ok) return { ok: false, error: result.error };
+  revalidatePayments(parsed.data.outsourcedWorkerId);
+  return { ok: true, message: `Credit used. ${taskCount(result.data.paid)}.` };
+}
+
+export async function updateWorkerPaymentAction(formData: unknown): Promise<ActionResult> {
+  const form = readPaymentForm(formData);
+  const parsed = paymentChangeSchema.safeParse(form?.data);
+  if (!form || !parsed.success) return { ok: false, error: parsed.error?.issues[0]?.message ?? "Invalid request." };
+
+  const auth = await authorizeAction("finance.worker_payments.manage");
+  if (!auth.ok) return { ok: false, error: auth.message };
+
+  const stored = await storeReceipts(parsed.data.id, form.files);
+  if (!stored.ok) return { ok: false, error: stored.error };
+
+  const result = await updateWorkerPayment(auth.actor, {
     ...parsed.data,
     paymentDate: toDate(parsed.data.paymentDate),
+    addReceiptPaths: stored.paths,
   });
-  if (result.ok) {
-    revalidatePath("/finance/worker-payments");
-    revalidatePath("/finance");
+  if (!result.ok) {
+    await removeReceipts(stored.paths);
+    return { ok: false, error: result.error };
   }
-  return result.ok ? { ok: true, message: "Payment updated." } : { ok: false, error: result.error };
+  await removeReceipts(result.data.removedPaths);
+  revalidatePayments(result.data.outsourcedWorkerId);
+  return { ok: true, message: "Payment updated." };
 }
 
 export async function deleteWorkerPaymentAction(input: unknown): Promise<ActionResult> {
@@ -156,9 +235,8 @@ export async function deleteWorkerPaymentAction(input: unknown): Promise<ActionR
   if (!auth.ok) return { ok: false, error: auth.message };
 
   const result = await deleteWorkerPayment(auth.actor, parsed.data.id);
-  if (result.ok) {
-    revalidatePath("/finance/worker-payments");
-    revalidatePath("/finance");
-  }
-  return result.ok ? { ok: true, message: "Payment deleted." } : { ok: false, error: result.error };
+  if (!result.ok) return { ok: false, error: result.error };
+  await removeReceipts(result.data.removedPaths);
+  revalidatePayments(result.data.outsourcedWorkerId);
+  return { ok: true, message: "Payment deleted." };
 }

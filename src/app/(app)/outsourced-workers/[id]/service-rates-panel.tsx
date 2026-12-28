@@ -20,6 +20,7 @@ import type { ServiceRateRow } from "@/lib/outsourced-workers/queries";
  *
  * Restyled 2026-11-03: rows with real buttons instead of underlined text
  * links, and the "add a rate" controls in their own tinted row. Same actions.
+ * 2026-12-28: a rate sheet running edge to edge inside its panel.
  */
 export function ServiceRatesPanel({
   workerId,
@@ -75,7 +76,7 @@ export function ServiceRatesPanel({
   };
 
   const currencySelect = (label: string) => (
-    <Select aria-label={label} value={currency} onChange={(event) => setCurrency(event.target.value)} className="w-24">
+    <Select aria-label={label} value={currency} onChange={(event) => setCurrency(event.target.value)} className="w-20 sm:w-24">
       {CURRENCIES.map((code) => (
         <option key={code} value={code}>
           {code}
@@ -87,24 +88,24 @@ export function ServiceRatesPanel({
   return (
     <div>
       {rates.length === 0 ? (
-        <p className="rounded-[8px] border border-dashed border-zinc-200 px-4 py-6 text-center text-[13px] text-zinc-500">
+        <p className="px-5 py-8 text-center text-[13px] text-zinc-500">
           No rates set yet{canEdit ? " — add one below." : "."}
         </p>
       ) : (
-        <ul className="-mx-2 divide-y divide-zinc-100">
+        <ul className="divide-y divide-zinc-100">
           {rates.map((rate) => {
             const editing = editingServiceId === rate.serviceId;
             return (
-              <li key={rate.serviceId} className="flex flex-wrap items-center gap-3 rounded-[8px] px-2 py-3 text-[13px] hover:bg-zinc-50/70">
+              <li key={rate.serviceId} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 text-[13px] hover:bg-zinc-50/70 sm:px-6">
                 <span className="min-w-0 flex-1 font-medium text-zinc-900">{rate.serviceName}</span>
                 {editing ? (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex w-full items-center gap-2 sm:w-auto">
                     <Input
                       aria-label={`Rate for ${rate.serviceName}`}
                       inputMode="decimal"
                       value={rateValue}
                       onChange={(event) => setRateValue(event.target.value)}
-                      className="w-28 tabular-nums"
+                      className="w-0 min-w-0 flex-1 tabular-nums sm:w-28 sm:flex-none"
                       autoFocus
                     />
                     {currencySelect(`Currency for ${rate.serviceName}`)}
@@ -117,12 +118,12 @@ export function ServiceRatesPanel({
                   </div>
                 ) : (
                   <>
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold tabular-nums text-emerald-700 ring-1 ring-inset ring-emerald-200/70">
+                    <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums text-zinc-900">
                       {rate.rate} {rate.currency}
-                      <span className="font-normal text-emerald-600"> / unit</span>
+                      <span className="text-xs font-normal text-zinc-500"> / unit</span>
                     </span>
                     {canEdit ? (
-                      <div className="flex items-center gap-1">
+                      <div className="ml-auto flex items-center gap-1 sm:ml-0 sm:border-l sm:border-zinc-200 sm:pl-3">
                         <Button variant="ghost" size="sm" onClick={() => openEdit(rate)} disabled={pending}>
                           Edit
                         </Button>
@@ -140,7 +141,7 @@ export function ServiceRatesPanel({
       )}
 
       {canEdit && unratedServices.length > 0 ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-[10px] border border-zinc-200/80 bg-zinc-50/80 p-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 bg-zinc-50/70 px-5 py-3 sm:px-6">
           <Plus aria-hidden="true" className="size-4 text-zinc-400" />
           <Select
             aria-label="Add a rate for a service"
@@ -150,7 +151,7 @@ export function ServiceRatesPanel({
               setRateValue("");
               setCurrency("PKR");
             }}
-            className="w-auto min-w-48 flex-1 sm:flex-none"
+            className="w-auto min-w-0 flex-1 sm:min-w-56 sm:flex-none"
           >
             <option value="">Add a rate for…</option>
             {unratedServices.map((service) => (

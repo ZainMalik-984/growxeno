@@ -480,10 +480,8 @@ Finance's revenue/profit calculations depended on it, since those always read `O
 
 ### `worker_payments` (Phase 7)
 
-Money paid to a worker (specification Section 58) — a **lump sum**, not itemized per Order Item
-(confirmed directly, 2026-09-17: the owner pays a worker periodically for everything completed since
-the last payment). No order/order-item FK for this reason; "what's earned" is derived from
-`OrderItem.workerCost` instead, at read time.
+Money paid to a worker (specification Section 58). Which tasks it paid is recorded in
+`worker_payment_allocations` (2026-12-28); before that a payment was only a lump sum.
 
 | Field | Notes |
 | --- | --- |
@@ -493,10 +491,30 @@ the last payment). No order/order-item FK for this reason; "what's earned" is de
 | `amount` / `currency` | standard money pair |
 | `payment_date` | `date` |
 | `reference`, `notes` | both nullable |
+| `receipt_paths` | text[] — receipt screenshots in the private `payment-receipts` Storage bucket, up to 4 |
+| `request_id` | uuid, unique, nullable — the dialog's id for one submission, so it is recorded once |
 | `created_by_id` | FK → `users`, `ON DELETE RESTRICT` |
 
 Indexes: `worker_id`, `outsourced_worker_id`, `payment_date`. **Deletion:** hard delete (D8 — a wrong
-entry is deleted and re-entered correctly; the audit log records the removal).
+entry is deleted and re-entered correctly; the audit log records the removal). The tasks it had
+money on become unpaid again.
+
+### `worker_payment_allocations` (2026-12-28)
+
+Money from one payment on one order item.
+
+| Field | Notes |
+| --- | --- |
+| `id` | uuid PK |
+| `payment_id` | FK → `worker_payments`, `ON DELETE RESTRICT` — the service removes the rows (and unmarks the tasks) before deleting a payment |
+| `order_item_id` | FK → `order_items`, `ON DELETE CASCADE` — deleting a task returns its money to credit |
+| `amount` | > 0 (check constraint); the currency is the payment's |
+| `created_at` | |
+
+Unique `(payment_id, order_item_id)`; index `order_item_id`. Rules, all in
+`src/lib/finance/settlement.ts`: a task's rows add up to its `worker_cost` or it has none; a payment's
+rows never exceed its amount; what is left is the worker's credit, computed at read time. A task with
+`worker_paid_at` set and no rows was marked paid outside payments.
 
 ### No `financial_transactions` ledger table
 

@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-/** Portal access on a worker's page (2026-11-12): not invited, invite pending, set up. */
+/** The portal access action in a worker's header: invite, resend, or nothing. */
 
 const invite = vi.fn(async () => ({ ok: true as const, message: "Invitation sent." }));
 const resend = vi.fn(async () => ({ ok: true as const, message: "A new invitation is on its way." }));
@@ -22,20 +22,21 @@ describe("Portal access", () => {
     expect(invite).toHaveBeenCalled();
   });
 
-  it("shows Invite pending, not portal access, until they set a password, with Resend", async () => {
+  it("offers Resend, with when it was sent, until they set a password", async () => {
     render(
       <OutsourcedWorkerLoginControl workerId="w" hasLogin invitePending invitedAt={new Date("2026-11-11T22:40:00Z")} email="zee@example.com" />,
     );
-    expect(screen.getByText("Invite pending")).toBeInTheDocument();
-    expect(screen.queryByText("Has portal access")).toBeNull();
-    expect(screen.getByText(/Invitation sent 12 Nov, 03:40 PKT/)).toBeInTheDocument();
+    expect(screen.getByText(/Sent 12 Nov, 03:40 PKT/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Resend invitation" }));
     expect(resend).toHaveBeenCalled();
   });
 
-  it("shows portal access once they have set a password", () => {
-    render(<OutsourcedWorkerLoginControl workerId="w" hasLogin invitePending={false} invitedAt={null} email="zee@example.com" />);
-    expect(screen.getByText("Has portal access")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
+  it("offers nothing once they have set a password, or with no email to invite", () => {
+    const { container, rerender } = render(
+      <OutsourcedWorkerLoginControl workerId="w" hasLogin invitePending={false} invitedAt={null} email="zee@example.com" />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(<OutsourcedWorkerLoginControl workerId="w" hasLogin={false} invitePending={false} invitedAt={null} email={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { DeadlineCountdown, formatDeadlineDate, useNowMinute } from "@/components/ui/deadline";
 import { formatDuration } from "@/lib/time/countdown";
 import { formatPay } from "@/lib/finance/format-pay";
+import type { WorkerPaidQuestion } from "@/lib/orders/service";
 import { ITEM_STATUS_TONE } from "@/lib/orders/status-tone";
 import { ServicePicker } from "@/components/catalog/service-picker";
 import { hasStatsToShow, ItemStatsPanel, RefreshStatsButton } from "./item-stats";
@@ -239,6 +240,8 @@ export function useItemActions({
   const [reassignItem, setReassignItem] = useState<OrderItemRow | null>(null);
   const [deadlineItem, setDeadlineItem] = useState<OrderItemRow | null>(null);
   const [confirmDoneItem, setConfirmDoneItem] = useState<{ item: OrderItemRow; asWorker: boolean } | null>(null);
+  // Marking a worker paid who holds credit asks which money it was (2026-12-28).
+  const [paidQuestion, setPaidQuestion] = useState<{ itemId: string; question: Extract<WorkerPaidQuestion, { kind: "method" }> } | null>(null);
 
   const serviceById = useMemo(() => new Map(services.map((s) => [s.id, s])), [services]);
   const selectedService = serviceById.get(form.serviceId) ?? null;
@@ -345,14 +348,28 @@ export function useItemActions({
     });
   };
 
-  const setWorkerPaid = (itemId: string, paid: boolean) => {
+  const setWorkerPaid = (itemId: string, paid: boolean, answer: { method?: "credit" | "outside"; confirmed?: boolean } = {}) => {
     startTransition(async () => {
-      const result = await setItemWorkerPaidAction({ itemId, paid });
-      if (result.ok) {
+      const result = await setItemWorkerPaidAction({ itemId, paid, ...answer });
+      if (!result.ok) {
+        // The question is out of date by now; closing it also lets the message be seen.
+        setPaidQuestion(null);
+        toast.error(result.error);
+        return;
+      }
+      if (!("question" in result)) {
+        setPaidQuestion(null);
         toast.success(result.message);
         router.refresh();
-      } else {
-        toast.error(result.error);
+        return;
+      }
+      const { question } = result;
+      if (question.kind === "method") {
+        setPaidQuestion({ itemId, question });
+      } else if (
+        window.confirm(`Mark as not paid?\n\n${formatPay(question.amount, question.currency)} from a payment goes back to ${question.worker} as credit.`)
+      ) {
+        setWorkerPaid(itemId, false, { confirmed: true });
       }
     });
   };
@@ -674,6 +691,33 @@ export function useItemActions({
             </h2>
             <p className="mt-0.5 mb-4 text-[13px] text-zinc-500">{deadlineItem.service.name}</p>
             <ItemDeadline item={deadlineItem} canEdit={canEdit} label="Worker deadline" startEditing onDone={() => setDeadlineItem(null)} />
+          </div>
+        </Modal>
+      ) : null}
+      {paidQuestion ? (
+        <Modal open onClose={() => setPaidQuestion(null)} labelledBy="worker-paid-title" className={MODAL_SHELL}>
+          <div className="px-6 py-5">
+            <h2 id="worker-paid-title" className="text-[15px] font-semibold text-zinc-900">
+              How was {paidQuestion.question.worker} paid?
+            </h2>
+            <p className="mt-1 text-[13px] text-zinc-600">
+              This task is {formatPay(paidQuestion.question.price, paidQuestion.question.currency)}. They hold{" "}
+              {formatPay(paidQuestion.question.credit, paidQuestion.question.currency)} of credit from earlier payments.
+              {paidQuestion.question.canUseCredit ? "" : " That doesn't cover this task."}
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {paidQuestion.question.canUseCredit ? (
+                <Button variant="primary" disabled={pending} onClick={() => setWorkerPaid(paidQuestion.itemId, true, { method: "credit" })}>
+                  Use their credit
+                </Button>
+              ) : null}
+              <Button variant="secondary" disabled={pending} onClick={() => setWorkerPaid(paidQuestion.itemId, true, { method: "outside" })}>
+                Paid separately, keep the credit
+              </Button>
+              <Button variant="ghost" disabled={pending} onClick={() => setPaidQuestion(null)}>
+                Cancel
+              </Button>
+            </div>
           </div>
         </Modal>
       ) : null}

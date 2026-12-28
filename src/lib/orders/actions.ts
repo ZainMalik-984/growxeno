@@ -9,6 +9,7 @@ import { canChangeWholeOrderStatus } from "./visibility";
 import {
   acceptItemDelivery,
   setItemWorkerPaid,
+  type WorkerPaidQuestion,
   addOrderItem,
   addOrderNote,
   assignOrderItemWorker,
@@ -375,18 +376,26 @@ const updateItemProgressSchema = z.object({
   currentCount: z.number().int().min(0, "Enter a whole number, zero or more."),
 });
 
-const itemPaidSchema = z.object({ itemId: uuid, paid: z.boolean() });
+const itemPaidSchema = z.object({
+  itemId: uuid,
+  paid: z.boolean(),
+  method: z.enum(["credit", "outside"]).optional(),
+  confirmed: z.boolean().optional(),
+});
 
-/** Mark an item's worker pay as paid, or not (2026-11-18): left out of the worker's earnings. */
-export async function setItemWorkerPaidAction(input: unknown): Promise<ActionResult> {
+/** Mark an item's worker pay as paid, or not (2026-11-18). May answer with a question first (2026-12-28). */
+export async function setItemWorkerPaidAction(input: unknown): Promise<ActionResult | { ok: true; question: WorkerPaidQuestion }> {
   const parsed = itemPaidSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
 
   const auth = await authorizeAction("finance.worker_payments.manage");
   if (!auth.ok) return { ok: false, error: auth.message };
 
-  const result = await setItemWorkerPaid(auth.actor, parsed.data.itemId, parsed.data.paid);
-  return result.ok ? { ok: true, message: parsed.data.paid ? "Marked as paid." : "Marked as not paid." } : { ok: false, error: result.error };
+  const { itemId, paid, method, confirmed } = parsed.data;
+  const result = await setItemWorkerPaid(auth.actor, itemId, paid, { method, confirmed });
+  if (!result.ok) return { ok: false, error: result.error };
+  if (result.data.question) return { ok: true, question: result.data.question };
+  return { ok: true, message: paid ? "Marked as paid." : "Marked as not paid." };
 }
 
 export async function updateOrderItemProgressAction(input: unknown): Promise<ActionResult> {

@@ -3,7 +3,10 @@ import { workerPayStage, type WorkerPayStage } from "./worker-pay-stage";
 
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { serviceLabel } from "@/lib/services/label";
+import { fromMinor, toMinor } from "./allocation";
 import { roundMoney, sumByCurrency } from "./money";
+import { receiptId } from "./receipt-rules";
 
 /**
  * Read queries for Finance (specification Sections 48, 56-61).
@@ -213,6 +216,22 @@ export type WorkerPaymentRow = {
   reference: string | null;
   notes: string | null;
   createdByName: string;
+  /** Receipt images, fetched through /api/payment-receipts/{id}/{receiptId}. */
+  receiptIds: string[];
+  /** The tasks this payment's money is on. */
+  tasks: PaymentTaskRow[];
+  /** Money on tasks, and what is left as the worker's credit. */
+  applied: number;
+  unused: number;
+};
+
+export type PaymentTaskRow = {
+  itemId: string;
+  orderId: string;
+  orderNumber: number;
+  serviceName: string;
+  /** What this payment put on it (a task can be covered by two). */
+  amount: number;
 };
 
 export type WorkerPaymentListFilters = {
@@ -237,22 +256,25 @@ function workerPaymentSelect() {
     reference: true,
     notes: true,
     createdBy: { select: { fullName: true } },
-  } as const;
+    receiptPaths: true,
+    allocations: {
+      select: {
+        amount: true,
+        orderItem: {
+          select: {
+            id: true,
+            order: { select: { id: true, orderNumber: true } },
+            service: { select: { name: true, category: { select: { name: true } } } },
+          },
+        },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    },
+  } satisfies Prisma.WorkerPaymentSelect;
 }
 
-function mapWorkerPayment(row: {
-  id: string;
-  workerId: string | null;
-  outsourcedWorkerId: string | null;
-  worker: { fullName: string } | null;
-  outsourcedWorker: { name: string } | null;
-  amount: Prisma.Decimal;
-  currency: string;
-  paymentDate: Date;
-  reference: string | null;
-  notes: string | null;
-  createdBy: { fullName: string };
-}): WorkerPaymentRow {
+function mapWorkerPayment(row: Prisma.WorkerPaymentGetPayload<{ select: ReturnType<typeof workerPaymentSelect> }>): WorkerPaymentRow {
+  const applied = row.allocations.reduce((sum, allocation) => sum + toMinor(allocation.amount.toString()), 0);
   return {
     id: row.id,
     workerId: row.workerId,
@@ -264,6 +286,17 @@ function mapWorkerPayment(row: {
     reference: row.reference,
     notes: row.notes,
     createdByName: row.createdBy.fullName,
+    receiptIds: row.receiptPaths.map(receiptId),
+    tasks: row.allocations.map(({ amount, orderItem }) => ({
+      itemId: orderItem.id,
+      orderId: orderItem.order.id,
+      orderNumber: orderItem.order.orderNumber,
+      serviceName: serviceLabel(orderItem.service.name, orderItem.service.category.name),
+      amount: Number(amount),
+    })),
+    applied: fromMinor(applied),
+    // Internal staff have no priced tasks, so their payments carry no credit.
+    unused: row.outsourcedWorkerId ? fromMinor(Math.max(0, toMinor(row.amount.toString()) - applied)) : 0,
   };
 }
 
@@ -316,16 +349,21 @@ export async function getWorkerPayment(id: string): Promise<WorkerPaymentRow | n
 }
 
 /**
- * A worker's earned/paid/outstanding (specification Section 58's "Worker
- * summary"). `workerId` XOR `outsourcedWorkerId` — same shape as everywhere
- * else this pair appears.
+ * A worker's money (specification Section 58's "Worker summary"; credit
+ * 2026-12-28). `workerId` XOR `outsourcedWorkerId` — same shape as everywhere
+ * else this pair appears. Every figure is per currency and computed live.
  */
 export type WorkerEarnings = {
-  /** Confirmed: done items whose delivery the team accepted, and items the team closed with pay. */
+  /** Earned and not yet paid: done items whose delivery the team accepted, and items closed with pay. */
   earnedByCurrency: Record<string, number>;
-  paidByCurrency: Record<string, number>;
-  /** Earned minus paid: what can be paid out now. */
+  /** Money paid to them that isn't on a task yet. */
+  creditByCurrency: Record<string, number>;
+  /** Earned not yet paid, minus credit: what to pay now. Below zero means they hold that much credit. */
   outstandingByCurrency: Record<string, number>;
+  /** Every payment, plus tasks marked paid without one. */
+  paidByCurrency: Record<string, number>;
+  /** The part of `paidByCurrency` that no payment covers. */
+  paidOutsideByCurrency: Record<string, number>;
   /** Marked done by the worker, waiting for the team to accept the delivery. */
   awaitingByCurrency: Record<string, number>;
   /** Not marked done yet: assigned, being worked on, or a refill. */
@@ -340,13 +378,17 @@ export async function getWorkerEarnings(worker: { workerId?: string; outsourcedW
     ? { workerId: worker.workerId }
     : { outsourcedWorkerId: worker.outsourcedWorkerId };
 
-  const [items, payments] = await Promise.all([
+  const [items, payments, outside] = await Promise.all([
     prisma.orderItem.findMany({
-      // Items marked as already paid (2026-11-18) are left out of earnings and the balance.
       where: { ...itemWhere, workerCost: { not: null }, workerPaidAt: null },
       select: { workerCost: true, workerCostCurrency: true, status: true, deliveryAcceptedAt: true },
     }),
-    prisma.workerPayment.findMany({ where: paymentWhere, select: { amount: true, currency: true } }),
+    prisma.workerPayment.findMany({ where: paymentWhere, select: { amount: true, currency: true, allocations: { select: { amount: true } } } }),
+    // Marked as paid on the order with no payment behind it (2026-11-18).
+    prisma.orderItem.findMany({
+      where: { ...itemWhere, workerCost: { not: null }, workerPaidAt: { not: null }, paymentAllocations: { none: {} } },
+      select: { workerCost: true, workerCostCurrency: true },
+    }),
   ]);
 
   // Owner's rule (2026-11-12): pay counts once the team confirms, not when the worker marks it done.
@@ -359,14 +401,155 @@ export async function getWorkerEarnings(worker: { workerId?: string; outsourcedW
   const earnedByCurrency = share("earned");
   const awaitingByCurrency = share("awaiting");
   const inProgressByCurrency = share("inProgress");
-  const paidByCurrency = sumByCurrency(payments.map((p) => ({ amount: Number(p.amount), currency: p.currency })));
+
+  const creditByCurrency: Record<string, number> = {};
+  if (worker.outsourcedWorkerId) {
+    for (const payment of payments) {
+      const applied = payment.allocations.reduce((sum, allocation) => sum + toMinor(allocation.amount.toString()), 0);
+      const unused = fromMinor(toMinor(payment.amount.toString()) - applied);
+      if (unused !== 0) creditByCurrency[payment.currency] = roundMoney((creditByCurrency[payment.currency] ?? 0) + unused);
+    }
+  }
+  const outsideAmounts = outside.map((item) => ({ amount: Number(item.workerCost), currency: item.workerCostCurrency }));
+  const paidOutsideByCurrency = sumByCurrency(outsideAmounts);
+  const paidByCurrency = sumByCurrency([...payments.map((payment) => ({ amount: Number(payment.amount), currency: payment.currency })), ...outsideAmounts]);
 
   const outstandingByCurrency: Record<string, number> = {};
-  for (const currency of new Set([...Object.keys(earnedByCurrency), ...Object.keys(paidByCurrency)])) {
-    outstandingByCurrency[currency] = roundMoney((earnedByCurrency[currency] ?? 0) - (paidByCurrency[currency] ?? 0));
+  for (const currency of new Set([...Object.keys(earnedByCurrency), ...Object.keys(creditByCurrency)])) {
+    outstandingByCurrency[currency] = roundMoney((earnedByCurrency[currency] ?? 0) - (creditByCurrency[currency] ?? 0));
   }
 
-  return { earnedByCurrency, paidByCurrency, outstandingByCurrency, awaitingByCurrency, inProgressByCurrency };
+  return {
+    earnedByCurrency,
+    creditByCurrency,
+    outstandingByCurrency,
+    paidByCurrency,
+    paidOutsideByCurrency,
+    awaitingByCurrency,
+    inProgressByCurrency,
+  };
+}
+
+/**
+ * Staff who can be paid from the finance page. A login that belongs to an
+ * outsourced worker is left out: they are paid as the worker, or the money
+ * would never reach their tasks.
+ */
+export function listPayableStaff(): Promise<{ id: string; fullName: string }[]> {
+  return prisma.user.findMany({
+    where: { isActive: true, outsourcedWorkerProfile: { is: null } },
+    select: { id: true, fullName: true },
+    orderBy: { fullName: "asc" },
+  });
+}
+
+/**
+ * Who the finance page can pay: active outsourced workers, and deactivated
+ * ones who are still owed money or hold credit.
+ */
+export function listPayableWorkers(): Promise<{ id: string; name: string; isActive: boolean }[]> {
+  return prisma.outsourcedWorker.findMany({
+    where: { OR: [{ isActive: true }, { orderItems: { some: { workerPaidAt: null, workerCost: { gt: 0 } } } }, { payments: { some: {} } }] },
+    select: { id: true, name: true, isActive: true },
+    orderBy: { name: "asc" },
+  });
+}
+
+/**
+ * Tasks whose payment money no longer matches them. Every write keeps them in
+ * step (settlement.ts), so anything listed here needs a look.
+ */
+export async function listPaymentMismatches(outsourcedWorkerId: string): Promise<{ itemId: string; orderId: string; orderNumber: number }[]> {
+  const items = await prisma.orderItem.findMany({
+    where: { paymentAllocations: { some: { payment: { outsourcedWorkerId } } } },
+    select: {
+      id: true,
+      outsourcedWorkerId: true,
+      workerCost: true,
+      workerCostCurrency: true,
+      workerPaidAt: true,
+      order: { select: { id: true, orderNumber: true } },
+      paymentAllocations: { select: { amount: true, payment: { select: { outsourcedWorkerId: true, currency: true } } } },
+    },
+  });
+  return items
+    .filter((item) => {
+      const applied = item.paymentAllocations.reduce((sum, allocation) => sum + toMinor(allocation.amount.toString()), 0);
+      return (
+        !item.workerPaidAt ||
+        applied !== toMinor(item.workerCost?.toString() ?? 0) ||
+        item.paymentAllocations.some(
+          (allocation) => allocation.payment.outsourcedWorkerId !== item.outsourcedWorkerId || allocation.payment.currency !== item.workerCostCurrency,
+        )
+      );
+    })
+    .map((item) => ({ itemId: item.id, orderId: item.order.id, orderNumber: item.order.orderNumber }));
+}
+
+export type WorkerPayItemRow = {
+  id: string;
+  orderId: string;
+  orderNumber: number;
+  serviceName: string;
+  amount: number;
+  currency: string;
+  stage: WorkerPayStage;
+  paidAt: Date | null;
+  /** Dates of the payments that covered it; empty means marked paid outside payments. */
+  paidWith: Date[];
+};
+
+export type WorkerPayItems = {
+  /** Not marked as paid. `rows` holds the newest; `total` counts them all. */
+  unpaid: { rows: WorkerPayItemRow[]; total: number };
+  /** Marked as paid on the order. These are outside the earnings and the balance above. */
+  paid: { rows: WorkerPayItemRow[]; total: number; byCurrency: Record<string, number> };
+};
+
+/** An outsourced worker's tasks that carry pay, split by whether that pay is marked as paid. */
+export async function listWorkerPayItems(outsourcedWorkerId: string): Promise<WorkerPayItems> {
+  const withPay = { outsourcedWorkerId, workerCost: { gt: 0 } } satisfies Prisma.OrderItemWhereInput;
+  const unpaidWhere = { ...withPay, workerPaidAt: null } satisfies Prisma.OrderItemWhereInput;
+  const paidWhere = { ...withPay, workerPaidAt: { not: null } } satisfies Prisma.OrderItemWhereInput;
+  const select = {
+    id: true,
+    status: true,
+    deliveryAcceptedAt: true,
+    workerCost: true,
+    workerCostCurrency: true,
+    workerPaidAt: true,
+    order: { select: { id: true, orderNumber: true } },
+    service: { select: { name: true, category: { select: { name: true } } } },
+    paymentAllocations: { select: { payment: { select: { paymentDate: true } } }, orderBy: { createdAt: "asc" } },
+  } satisfies Prisma.OrderItemSelect;
+
+  const [unpaid, unpaidTotal, paid, paidSums] = await Promise.all([
+    prisma.orderItem.findMany({ where: unpaidWhere, select, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: MAX_PAGE_SIZE }),
+    prisma.orderItem.count({ where: unpaidWhere }),
+    prisma.orderItem.findMany({ where: paidWhere, select, orderBy: [{ workerPaidAt: "desc" }, { id: "desc" }], take: MAX_PAGE_SIZE }),
+    prisma.orderItem.groupBy({ by: ["workerCostCurrency"], where: paidWhere, _sum: { workerCost: true }, _count: { _all: true } }),
+  ]);
+
+  const toRow = (item: (typeof unpaid)[number]): WorkerPayItemRow => ({
+    id: item.id,
+    orderId: item.order.id,
+    orderNumber: item.order.orderNumber,
+    serviceName: serviceLabel(item.service.name, item.service.category.name),
+    amount: Number(item.workerCost),
+    currency: item.workerCostCurrency,
+    stage: workerPayStage(item.status, item.deliveryAcceptedAt !== null),
+    paidAt: item.workerPaidAt,
+    paidWith: item.paymentAllocations.map((allocation) => allocation.payment.paymentDate),
+  });
+
+  return {
+    unpaid: { rows: unpaid.map(toRow), total: unpaidTotal },
+    paid: {
+      rows: paid.map(toRow),
+      total: paidSums.reduce((sum, group) => sum + group._count._all, 0),
+      byCurrency: sumByCurrency(paidSums.map((group) => ({ amount: Number(group._sum.workerCost ?? 0), currency: group.workerCostCurrency }))),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

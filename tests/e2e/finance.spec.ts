@@ -137,14 +137,16 @@ test.describe("Finance (Phase 7)", () => {
     await addDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Payment recorded.")).toBeVisible({ timeout: 30_000 });
 
-    const row = page.getByRole("row").filter({ hasText: reference });
+    const payments = page.getByRole("list", { name: "Worker payments" });
+    const row = payments.getByRole("listitem").filter({ hasText: reference });
     await expect(row).toBeVisible({ timeout: 30_000 });
 
     await row.getByRole("button", { name: "Edit" }).click();
     const editDialog = page.locator("dialog[open]");
+    page.once("dialog", (confirm) => void confirm.accept());
     await editDialog.getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Payment deleted.")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole("row").filter({ hasText: reference })).toHaveCount(0, { timeout: 30_000 });
+    await expect(row).toHaveCount(0, { timeout: 30_000 });
   });
 
   test("refunds / cancels an order and sees the financials panel", async ({ page }) => {
@@ -247,13 +249,15 @@ test.describe("Finance (Phase 7)", () => {
       });
 
       // --- The worker's earnings reflect the adjusted amount, not the original ---
-      await page.goto(`/outsourced-workers/${workerId}`);
+      await page.goto(`/outsourced-workers/${workerId}?tab=payments`);
       await page.waitForLoadState("networkidle");
       await expect(page.getByRole("heading", { level: 2, name: "Earnings" })).toBeVisible({ timeout: 30_000 });
-      // Both Earned and Outstanding show 1750.00 PKR here (nothing paid yet) —
-      // the adjusted amount, not the original 3500.
-      await expect(page.getByText("1750.00 PKR")).toHaveCount(2, { timeout: 30_000 });
-      await expect(page.getByText("3500.00 PKR")).toHaveCount(0);
+      // Both "Earned, not yet paid" and "To pay" show 1,750.00 PKR here (nothing paid yet) —
+      // the adjusted amount, not the original 3500. Scoped to Earnings: the
+      // payment history below lists the same item again.
+      const earnings = page.locator("section", { has: page.getByRole("heading", { level: 2, name: "Earnings" }) });
+      await expect(earnings.getByText("1,750.00 PKR")).toHaveCount(2, { timeout: 30_000 });
+      await expect(page.getByText("3,500.00 PKR")).toHaveCount(0);
     } finally {
       await cleanupOrderTestData(stamp);
     }

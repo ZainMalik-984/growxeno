@@ -376,6 +376,9 @@ model OrderItem {
   /// The assigned worker's private split among their own team (team.prisma).
   teamShares    TeamShare[]
 
+  /// Which payments paid this task (see finance.prisma).
+  paymentAllocations WorkerPaymentAllocation[]
+
   @@index([orderId])
   @@index([statsCheckedAt])
   @@index([workerId, status])

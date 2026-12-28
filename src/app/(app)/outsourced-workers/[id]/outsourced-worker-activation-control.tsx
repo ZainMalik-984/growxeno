@@ -30,7 +30,7 @@ export function OutsourcedWorkerActivationControl({
   };
 
   return (
-    <Button variant="secondary" onClick={toggle} disabled={pending}>
+    <Button variant="secondary" size="sm" onClick={toggle} disabled={pending}>
       {pending ? "Saving…" : isActive ? "Deactivate" : "Reactivate"}
     </Button>
   );

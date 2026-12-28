@@ -8,11 +8,11 @@
 //   - Expense: a recorded cost, optionally attributed to one Order.
 //   - WorkerPayment: money paid to a worker — internal `User` OR a distinct
 //     `OutsourcedWorker`, exactly one set, same XOR pattern as `OrderItem`.
-//     Deliberately NOT itemized per Order Item: the owner pays a worker a
-//     lump sum periodically for everything completed since the last payment,
-//     confirmed directly (2026-09-17) — so this table has no order/order-item
-//     FK. "What's earned" is derived from `OrderItem.workerCost` instead; see
-//     below.
+//   - WorkerPaymentAllocation: which payment paid which task (2026-12-28,
+//     owner request; before that a payment was only a lump sum, 2026-09-17).
+//     A task is paid in full or not at all. What a payment hasn't been applied
+//     to is the worker's credit, used at the next payment. "What's earned"
+//     is still derived from `OrderItem.workerCost`; see below.
 //
 // The financial-truth principle (Section 57, Section 61 — "do not create an
 // inconsistent system where a stored balance = one number and transaction
@@ -118,9 +118,7 @@ model Expense {
   @@map("expenses")
 }
 
-/// Money paid to a worker (specification Section 58) — a lump sum, not
-/// itemized per Order Item (confirmed directly, 2026-09-17; see the file
-/// header). Exactly one of `workerId` / `outsourcedWorkerId` is set,
+/// Money paid to a worker (specification Section 58). Exactly one of `workerId` / `outsourcedWorkerId` is set,
 /// enforced in the service layer, same pattern as `OrderItem`.
 model WorkerPayment {
   id String @id @default(uuid()) @db.Uuid
@@ -138,6 +136,15 @@ model WorkerPayment {
   reference   String?  @db.VarChar(160)
   notes       String?  @db.Text
 
+  /// Receipt screenshots, in the private "payment-receipts" storage bucket.
+  receiptPaths String[] @default([]) @map("receipt_paths")
+
+  /// The dialog's own id for one submission, so a retry or a double click
+  /// can't record the payment twice.
+  requestId String? @unique @map("request_id") @db.Uuid
+
+  allocations WorkerPaymentAllocation[]
+
   createdById String @map("created_by_id") @db.Uuid
   createdBy   User   @relation("WorkerPaymentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
@@ -148,4 +155,26 @@ model WorkerPayment {
   @@index([outsourcedWorkerId])
   @@index([paymentDate])
   @@map("worker_payments")
+}
+
+/// Money from one payment applied to one task (2026-12-28). A task's rows add
+/// up to its pay exactly, or it has none. Deleting a task drops its rows, so
+/// the money is credit again; a payment can't be deleted while it has rows
+/// (the service takes them off first and marks those tasks unpaid).
+model WorkerPaymentAllocation {
+  id String @id @default(uuid()) @db.Uuid
+
+  paymentId String        @map("payment_id") @db.Uuid
+  payment   WorkerPayment @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  orderItemId String    @map("order_item_id") @db.Uuid
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  amount Decimal @db.Decimal(14, 2)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([paymentId, orderItemId])
+  @@index([orderItemId])
+  @@map("worker_payment_allocations")
 }

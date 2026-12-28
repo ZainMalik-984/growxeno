@@ -331,7 +331,8 @@ so they can actually do their job (create orders, assign them to External Worker
 
 An **External Worker** (added 2026-10-08, `docs/ORDERS.md` §14) sees only: Dashboard ("Your work") and
 their own assigned Order Items, scoped by `OutsourcedWorker.userId`/`Actor.outsourcedWorkerId`, not
-`orders.view.all`. They have **no** financial access, no `orders.assign` (they're never the one
+`orders.view.all`. They have **no** financial permissions (they do see their own pay, payments and receipts,
+by being the worker who was paid, 2026-12-28), no `orders.assign` (they're never the one
 assigning), and no visibility into other External Workers' rates, items or earnings.
 by this rename pass.
 

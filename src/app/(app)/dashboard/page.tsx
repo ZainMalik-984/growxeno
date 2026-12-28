@@ -10,6 +10,7 @@ import { DeadlineCountdown } from "@/components/ui/deadline";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-dot";
 import { CommissionCard } from "@/components/finance/commission-card";
+import { OwnPayments } from "@/components/finance/own-payments";
 import type { OrderStatus } from "@/generated/prisma/client";
 import { getAccessCounts } from "@/lib/access/queries";
 import { requireActor } from "@/lib/auth/authorize";
@@ -17,7 +18,7 @@ import { countCustomers } from "@/lib/customers/queries";
 import { getBusinessOverview, thisMonthRangeUtc, type AttentionRow } from "@/lib/dashboard/queries";
 import { getEmployeeCommission, getMyWorkSummary } from "@/lib/employees/queries";
 import { formatPay } from "@/lib/finance/format-pay";
-import { getFinanceSummary, getWorkerEarnings, type WorkerEarnings } from "@/lib/finance/queries";
+import { getFinanceSummary, getWorkerEarnings, listWorkerPayments, MAX_PAGE_SIZE, type WorkerEarnings } from "@/lib/finance/queries";
 import { getNewInquiriesSummary } from "@/lib/inquiries/queries";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_VALUES, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { ITEM_STATUS_TONE, ORDER_STATUS_TONE } from "@/lib/orders/status-tone";
@@ -62,7 +63,7 @@ export default async function DashboardPage() {
   const canSeeMoney = has("finance.revenue.view");
   const canSeeProfit = has("finance.profit.view");
 
-  const [overview, myWork, workerTasks, earnings, month, inquiries, customerCount, access, commission, workload] = await Promise.all([
+  const [overview, myWork, workerTasks, earnings, month, inquiries, customerCount, access, commission, workload, ownPayments] = await Promise.all([
     isBusinessView ? getBusinessOverview({ showCustomers: visibility.parties, showAmounts: visibility.prices }) : null,
     canSeeOrders ? getMyWorkSummary(identity) : null,
     canSeeOrders && !isBusinessView ? listWorkerTasks(identity, { view: "active" }) : null,
@@ -73,6 +74,8 @@ export default async function DashboardPage() {
     has("users.view") ? getAccessCounts() : null,
     getEmployeeCommission(actor.user.id),
     actor.outsourcedWorkerId ? getWorkload(actor.outsourcedWorkerId) : null,
+    // Their own only: without the id this query would list everyone's.
+    actor.outsourcedWorkerId ? listWorkerPayments({ outsourcedWorkerId: actor.outsourcedWorkerId, pageSize: MAX_PAGE_SIZE }) : null,
   ]);
 
   const firstName = (actor.user.displayName ?? actor.user.fullName).split(" ")[0];
@@ -246,6 +249,11 @@ export default async function DashboardPage() {
             </Panel>
           ) : null}
           {earnings ? <EarningsPanel earnings={earnings} /> : null}
+          {ownPayments ? (
+            <Panel title="Your payments" description="What has been sent to you, with receipts.">
+              <OwnPayments payments={ownPayments.rows} />
+            </Panel>
+          ) : null}
 
           {month ? (
             <Panel title="This month" description={`${month.recognizedOrderCount} ${month.recognizedOrderCount === 1 ? "order" : "orders"} delivered`} action={<PanelLink href="/finance">Finance</PanelLink>}>
@@ -463,7 +471,9 @@ function TaskItem({ task, now }: { task: WorkerTask; now: number }) {
  * confirmed, and work still in progress, are shown apart from it.
  */
 function EarningsPanel({ earnings }: { earnings: WorkerEarnings }) {
-  const owed = Object.entries(earnings.outstandingByCurrency).filter(([, amount]) => amount !== 0);
+  // Credit beyond what they have earned shows on its own line, not as a minus balance.
+  const owed = Object.entries(earnings.outstandingByCurrency).filter(([, amount]) => amount > 0);
+  const hasCredit = Object.values(earnings.creditByCurrency).some((amount) => amount > 0);
   return (
     <Panel title="Your earnings" description="Counted once the team accepts your delivery.">
       <div className="px-4 pb-5 sm:px-5">
@@ -472,8 +482,9 @@ function EarningsPanel({ earnings }: { earnings: WorkerEarnings }) {
           {owed.length > 0 ? owed.map(([currency, amount]) => formatPay(amount, currency)).join(" + ") : "Nothing owed"}
         </p>
         <dl className="mt-4 space-y-3 border-t border-zinc-100 pt-4">
-          <MoneyRow label="Earned" values={earnings.earnedByCurrency} />
-          <MoneyRow label="Paid" values={earnings.paidByCurrency} />
+          <MoneyRow label="Earned, not yet paid" values={earnings.earnedByCurrency} />
+          {hasCredit ? <MoneyRow label="Credit (paid ahead)" values={earnings.creditByCurrency} /> : null}
+          <MoneyRow label="Paid to date" values={earnings.paidByCurrency} />
           <MoneyRow label="Awaiting confirmation" values={earnings.awaitingByCurrency} muted />
           <MoneyRow label="In progress" values={earnings.inProgressByCurrency} muted />
         </dl>

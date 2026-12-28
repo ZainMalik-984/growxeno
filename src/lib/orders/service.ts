@@ -11,6 +11,8 @@ import {
   type ServiceResult,
   type TransactionClient,
 } from "@/lib/db/transaction";
+import { allocate, minorText, toMinor } from "@/lib/finance/allocation";
+import { CHANGED, lockWorker, releaseItem, resettleItem, unusedCredit, writeAllocations } from "@/lib/finance/settlement";
 import { emitNotificationEvent } from "@/lib/notifications/service";
 import { notifyEveryoneOnItem } from "@/lib/order-updates/service";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
@@ -699,6 +701,9 @@ export async function assignOrderItemWorker(
 
     const assignedAt = reassigned && outsourcedWorkerId ? new Date() : null;
 
+    // Payment money on this task belongs to whoever has it now (2026-12-28): hold their payments still first.
+    if (item.outsourcedWorkerId) await lockWorker(tx, item.outsourcedWorkerId);
+
     await tx.orderItem.update({
       where: { id: itemId },
       data: {
@@ -713,8 +718,14 @@ export async function assignOrderItemWorker(
     });
     // The previous worker's private split among their own team goes with the item (2026-11-17).
     if (reassigned) await clearTeamShares(tx, itemId);
-    // Pay marked as paid belonged to the previous worker (2026-11-18).
-    if (reassigned) await tx.orderItem.update({ where: { id: itemId }, data: { workerPaidAt: null, workerPaidById: null } });
+    // Pay marked as paid belonged to the previous worker (2026-11-18); any money on it is their credit.
+    // Same worker, maybe a new amount: apply their money again (2026-12-28).
+    if (reassigned) {
+      await releaseItem(tx, actor, itemId);
+      await tx.orderItem.update({ where: { id: itemId }, data: { workerPaidAt: null, workerPaidById: null } });
+    } else {
+      await resettleItem(tx, actor, itemId);
+    }
 
     const summary = assigneeName
       ? `Assigned "${item.service.name}" on order #${item.order.orderNumber} to ${assigneeName}${cost ? ` at ${cost} ${costCurrency}` : ""}`
@@ -1038,15 +1049,36 @@ export async function acceptItemDelivery(actor: Actor, itemId: string): Promise<
  * aggregate progress bar on the orders list clamps per item, for the bar
  * itself to never visually exceed full.
  */
+export type WorkerPaidOptions = {
+  /** How to mark it paid when the worker holds credit. */
+  method?: "credit" | "outside";
+  /** The person has been told that the payment's money goes back to credit. */
+  confirmed?: boolean;
+};
+
+/** Something to ask before marking can go ahead. Nothing has changed yet. */
+export type WorkerPaidQuestion =
+  | { kind: "method"; worker: string; credit: string; price: string; currency: string; canUseCredit: boolean }
+  | { kind: "release"; worker: string; amount: string; currency: string };
+
 /**
  * Mark an item's worker pay as already paid, or undo it (owner request,
- * 2026-11-18). A flag only: no payment record is created, and the item's pay
- * is simply left out of the worker's earnings and balance
- * (src/lib/finance/queries.ts, getWorkerEarnings). The order's cost and profit
- * figures are unchanged: the work still cost what it cost.
+ * 2026-11-18). Without a payment behind it the item is simply left out of the
+ * worker's earnings and balance (src/lib/finance/queries.ts). When the worker
+ * holds credit the person says which it is (2026-12-28), so the same money is
+ * never counted twice. Undoing a payment's task puts that money back as credit.
+ * The order's cost and profit figures are unchanged.
  */
-export async function setItemWorkerPaid(actor: Actor, itemId: string, paid: boolean): Promise<ServiceResult> {
+export async function setItemWorkerPaid(
+  actor: Actor,
+  itemId: string,
+  paid: boolean,
+  options: WorkerPaidOptions = {},
+): Promise<ServiceResult<{ question: WorkerPaidQuestion | null }>> {
   return runTransaction(async (tx) => {
+    // The worker's lock comes before the read below, so a payment can't pay this item in between.
+    const owner = await tx.orderItem.findUnique({ where: { id: itemId }, select: { outsourcedWorkerId: true } });
+    if (owner?.outsourcedWorkerId) await lockWorker(tx, owner.outsourcedWorkerId);
     const item = await tx.orderItem.findUnique({
       where: { id: itemId },
       select: {
@@ -1054,6 +1086,7 @@ export async function setItemWorkerPaid(actor: Actor, itemId: string, paid: bool
         workerCost: true,
         workerCostCurrency: true,
         workerPaidAt: true,
+        outsourcedWorkerId: true,
         order: { select: { orderNumber: true } },
         service: { select: { name: true } },
         category: { select: { name: true } },
@@ -1065,7 +1098,35 @@ export async function setItemWorkerPaid(actor: Actor, itemId: string, paid: bool
     const who = item.outsourcedWorker?.name ?? item.worker?.fullName ?? null;
     if (!who) throw new ServiceRejection("No worker is assigned to this item.");
     if (paid && !item.workerCost) throw new ServiceRejection("This item has no worker pay to mark as paid.");
-    if (paid === (item.workerPaidAt !== null)) return;
+    const unchanged: { question: WorkerPaidQuestion | null } = { question: null };
+    if (paid === (item.workerPaidAt !== null)) return unchanged;
+    const workerId = item.outsourcedWorkerId;
+    if (workerId !== (owner?.outsourcedWorkerId ?? null)) throw new ServiceRejection(CHANGED);
+    const currency = item.workerCostCurrency;
+
+    if (paid && workerId) {
+      const price = toMinor(item.workerCost!.toString());
+      const sources = (await unusedCredit(tx, workerId))[currency] ?? [];
+      const credit = sources.reduce((sum, source) => sum + source.available, 0);
+      if (price > 0 && credit > 0 && !options.method) {
+        return { question: { kind: "method", worker: who, credit: minorText(credit), price: minorText(price), currency, canUseCredit: credit >= price } };
+      }
+      if (options.method === "credit") {
+        const plan = allocate(sources, [{ itemId, price }]);
+        if (plan.paid.length === 0) throw new ServiceRejection("The worker's credit doesn't cover this task.");
+        await writeAllocations(tx, plan.allocations);
+      }
+    }
+    if (!paid) {
+      if (!options.confirmed) {
+        const rows = await tx.workerPaymentAllocation.findMany({ where: { orderItemId: itemId }, select: { amount: true } });
+        if (rows.length > 0) {
+          const amount = rows.reduce((sum, row) => sum + toMinor(row.amount.toString()), 0);
+          return { question: { kind: "release", worker: who, amount: minorText(amount), currency } };
+        }
+      }
+      await releaseItem(tx, actor, itemId);
+    }
 
     await tx.orderItem.update({
       where: { id: itemId },
@@ -1087,6 +1148,7 @@ export async function setItemWorkerPaid(actor: Actor, itemId: string, paid: bool
       summary,
       newValue: { itemId, paid },
     });
+    return unchanged;
   });
 }
 
@@ -1192,6 +1254,7 @@ export async function cancelOrderItemWithAdjustedCost(
     }
 
     const previousWorkerCost = item.workerCost?.toString() ?? null;
+    if (item.outsourcedWorkerId) await lockWorker(tx, item.outsourcedWorkerId);
     await tx.orderItem.update({
       where: { id: itemId },
       data: {
@@ -1200,6 +1263,7 @@ export async function cancelOrderItemWithAdjustedCost(
         ...(input.adjustedWorkerCost !== undefined ? { workerCost: input.adjustedWorkerCost } : {}),
       },
     });
+    if (input.adjustedWorkerCost !== undefined) await resettleItem(tx, actor, itemId);
 
     // The activity feed is visible to anyone with `orders.activity.view` — including a worker on an
     // order they are assigned to — so it must not carry what a worker is paid. The exact figures are
@@ -1367,12 +1431,15 @@ export async function reassignRemainder(
     //    is nothing to complete, so it is cancelled instead (unless a count
     //    exists for it, a metric-less item counts as nothing delivered).
     const completed = item.service.metricType !== null && done > 0;
+    if (item.outsourcedWorkerId) await lockWorker(tx, item.outsourcedWorkerId);
     await tx.orderItem.update({
       where: { id: item.id },
       data: completed
         ? { status: "DONE", targetCount: now, finishedAt: new Date(), workerCost: previousCost, deliveryAcceptedAt: new Date(), deliveryAcceptedById: actor.user.id }
         : { status: "CANCELLED", finishedAt: new Date(), workerCost: previousCost },
     });
+    // Their part is now worth less: any payment on the task is applied again (2026-12-28).
+    await resettleItem(tx, actor, item.id);
 
     // 2. The new item: same work, starting where the old one stopped.
     const newAssignedAt = new Date();
@@ -1493,6 +1560,8 @@ export async function rejectTask(actor: Actor, itemId: string, reason: string): 
     }
     if (item.status !== "PENDING") throw new ServiceRejection("You've already accepted this task. Use Can't continue instead.");
 
+    if (item.outsourcedWorkerId) await lockWorker(tx, item.outsourcedWorkerId);
+    await releaseItem(tx, actor, itemId);
     await tx.orderItem.update({
       where: { id: itemId },
       data: { workerId: null, outsourcedWorkerId: null, assignedById: null, assignedAt: null, workerCost: null, workerPaidAt: null, workerPaidById: null },

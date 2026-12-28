@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import { z } from "zod";
 
+import { PaymentListItem } from "@/components/finance/payment-list-item";
+import { PayWorkerButton } from "@/components/finance/pay-worker-button";
 import { Breadcrumbs, PageHeader, Section } from "@/components/ui/page";
 import { Pagination } from "@/components/ui/pagination";
-import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
-import { FINANCE_PAGE_SIZE, listWorkerPayments, MAX_PAGE_SIZE } from "@/lib/finance/queries";
-import { listAssignableWorkers } from "@/lib/orders/queries";
-import { listAssignableOutsourcedWorkers } from "@/lib/outsourced-workers/queries";
-import { WorkerPaymentForm, EditWorkerPaymentButton } from "./worker-payment-form";
+import { FINANCE_PAGE_SIZE, listPayableStaff, listPayableWorkers, listWorkerPayments, MAX_PAGE_SIZE } from "@/lib/finance/queries";
 import { parseQuery } from "@/lib/validation/url-params";
 
 export const metadata: Metadata = { title: "Worker Payments" };
@@ -29,8 +27,8 @@ export default async function WorkerPaymentsPage({ searchParams }: PageProps<"/f
 
   const [result, workers, outsourcedWorkers] = await Promise.all([
     listWorkerPayments({ page: params.page, pageSize: params.size }),
-    listAssignableWorkers(),
-    listAssignableOutsourcedWorkers(),
+    listPayableStaff(),
+    listPayableWorkers(),
   ]);
 
   const buildHref = (target: number) => (target > 1 ? `/finance/worker-payments?page=${target}` : "/finance/worker-payments");
@@ -40,8 +38,14 @@ export default async function WorkerPaymentsPage({ searchParams }: PageProps<"/f
       <Breadcrumbs items={[{ label: "Finance" }, { label: "Worker Payments" }]} />
       <PageHeader
         title="Worker Payments"
-        description="A lump sum paid to a worker for everything completed since their last payment — not itemized per task."
-        actions={canManage ? <WorkerPaymentForm workers={workers} outsourcedWorkers={outsourcedWorkers} canCreate /> : undefined}
+        description="Money paid to workers, with receipts. A payment to an outsourced worker marks the tasks it covers; what is left over is their credit."
+        actions={
+          canManage ? (
+            <PayWorkerButton workers={workers} outsourcedWorkers={outsourcedWorkers}>
+              Add payment
+            </PayWorkerButton>
+          ) : undefined
+        }
       />
 
       <Section title="History">
@@ -49,37 +53,27 @@ export default async function WorkerPaymentsPage({ searchParams }: PageProps<"/f
           <p className="text-[13px] text-ink-faint">No payments recorded yet.</p>
         ) : (
           <>
-            <TableWrap>
-              <Table>
-                <caption className="sr-only">Worker payments</caption>
-                <THead>
-                  <TR>
-                    <TH>Date</TH>
-                    <TH>Worker</TH>
-                    <TH className="text-right">Amount</TH>
-                    <TH>Reference</TH>
-                    {canManage ? <TH /> : null}
-                  </TR>
-                </THead>
-                <TBody>
-                  {result.rows.map((row) => (
-                    <TR key={row.id}>
-                      <TD className="text-ink-muted">{dateFormat.format(row.paymentDate)}</TD>
-                      <TD className="font-medium text-ink">{row.workerName}</TD>
-                      <TD className="text-right text-ink-muted">
-                        {row.amount} {row.currency}
-                      </TD>
-                      <TD className="text-ink-muted">{row.reference ?? <span className="text-ink-faint">—</span>}</TD>
-                      {canManage ? (
-                        <TD>
-                          <EditWorkerPaymentButton row={row} workers={workers} outsourcedWorkers={outsourcedWorkers} />
-                        </TD>
-                      ) : null}
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            </TableWrap>
+            <ul aria-label="Worker payments" className="-mx-5 divide-y divide-zinc-100 border-y border-zinc-100 sm:-mx-6">
+              {result.rows.map((row) => {
+                const date = dateFormat.format(row.paymentDate);
+                return (
+                  <PaymentListItem
+                    key={row.id}
+                    payment={row}
+                    title={row.workerName}
+                    details={[date, row.reference, row.notes, `Recorded by ${row.createdByName}`]}
+                    receiptLabel={`${row.workerName}, ${date}`}
+                    action={
+                      canManage ? (
+                        <PayWorkerButton row={row} workers={workers} outsourcedWorkers={outsourcedWorkers} variant="ghost" size="sm">
+                          Edit
+                        </PayWorkerButton>
+                      ) : null
+                    }
+                  />
+                );
+              })}
+            </ul>
             <Pagination page={result.page} pageCount={result.pageCount} total={result.total} itemLabel="payment" buildHref={buildHref} />
           </>
         )}

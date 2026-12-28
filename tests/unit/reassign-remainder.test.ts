@@ -9,6 +9,9 @@ const update = vi.fn<(args: { data: Record<string, unknown> }) => Promise<object
 const create = vi.fn<(args: { data: Record<string, unknown> }) => Promise<{ id: string }>>(async () => ({ id: "new" }));
 const closeRequests = vi.fn(async () => ({}));
 const tx = {
+  // The worker's payments are locked and any money on the item is applied again (2026-12-28): none here.
+  $queryRaw: vi.fn(async () => []),
+  workerPaymentAllocation: { findMany: vi.fn(async () => []) },
   orderItem: { findUnique: vi.fn(async () => item), update, create },
   orderItemUpdate: { findUnique: vi.fn(async () => null), updateMany: closeRequests },
   outsourcedWorker: { findUnique: vi.fn(async () => ({ name: "Inzmam", isActive: true, userId: null })) },

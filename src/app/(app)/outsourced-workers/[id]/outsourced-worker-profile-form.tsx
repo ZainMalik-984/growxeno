@@ -76,13 +76,15 @@ export function OutsourcedWorkerProfileForm({
       <Field label="Email" htmlFor="edit-worker-email" hint="Optional.">
         <Input id="edit-worker-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-        <Field label="Phone" htmlFor="edit-worker-phone" hint="Optional.">
-          <Input id="edit-worker-phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
-        </Field>
-        <Field label="WhatsApp number" htmlFor="edit-worker-whatsapp" hint="Optional.">
-          <Input id="edit-worker-whatsapp" value={whatsappNumber} onChange={(event) => setWhatsappNumber(event.target.value)} />
-        </Field>
+      <div className="@container">
+        <div className="grid gap-4 @md:grid-cols-2">
+          <Field label="Phone" htmlFor="edit-worker-phone" hint="Optional.">
+            <Input id="edit-worker-phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+          </Field>
+          <Field label="WhatsApp number" htmlFor="edit-worker-whatsapp" hint="Optional.">
+            <Input id="edit-worker-whatsapp" value={whatsappNumber} onChange={(event) => setWhatsappNumber(event.target.value)} />
+          </Field>
+        </div>
       </div>
       <fieldset>
         <legend className="text-[13px] font-medium text-zinc-900">Send new tasks by</legend>
