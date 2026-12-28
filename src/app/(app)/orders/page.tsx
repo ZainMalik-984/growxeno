@@ -310,7 +310,8 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
           {canCreate ? (
             <Link
               href="/orders/new"
-              className={buttonVariants({ variant: "accent", className: "hidden h-9 rounded-[8px] px-3.5 text-[13px] font-semibold md:inline-flex" })}
+              // Phones have the round + button instead. `cn` so that `hidden` beats the button's own `inline-flex`.
+              className={cn(buttonVariants({ variant: "accent" }), "hidden h-9 rounded-[8px] px-3.5 text-[13px] font-semibold md:inline-flex")}
             >
               <Plus aria-hidden="true" />
               New order

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Download, Copy, Check } from "lucide-react";
+import { Download, Copy, Check, X } from "lucide-react";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -191,13 +191,24 @@ export function ExportItemsModal({
       </button>
 
       <Modal open={open} onClose={handleClose} labelledBy="export-items-title" className={SHEET_CLASS}>
-        <div className="p-5">
+        {/* Stays in view while the popup scrolls. */}
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-zinc-100 bg-white px-5 py-3">
           <h2 id="export-items-title" className="text-base font-semibold text-zinc-900">
             Export order items
           </h2>
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close"
+            className="-mr-1.5 grid size-8 shrink-0 place-items-center rounded-[8px] text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+          >
+            <X aria-hidden="true" className="size-4" />
+          </button>
+        </header>
 
+        <div className="p-5">
           <form
-            className="mt-4 space-y-4"
+            className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
               handleFetch();

@@ -58,6 +58,14 @@ async function fetchRows() {
 }
 
 describe("Items export", () => {
+  it("closes from the button on top", () => {
+    render(<ExportItemsModal outsourcedWorkers={workers} showPay screen={null} />);
+    open();
+    const dialog = screen.getByRole("dialog", { hidden: true });
+    fireEvent.click(button("Close"));
+    expect(dialog).not.toHaveAttribute("open");
+  });
+
   it("starts from the view's filters and saved columns", async () => {
     localStorage.setItem(KEY, saved);
     render(<ExportItemsModal outsourcedWorkers={workers} showPay screen={screenFilters} />);
