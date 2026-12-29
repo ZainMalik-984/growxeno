@@ -48,9 +48,9 @@ export default function PrivacyPage() {
             <p>
               Grow Xeno provides digital growth services — YouTube monetization, TikTok growth, Google AdSense
               setup, social media management, website and app design, Shopify growth, and backlinks and guest
-              posts. We operate worldwide and are remote-first. When this policy says <strong className="text-[var(--gx-text)]">"Grow Xeno"</strong>,
-              {" "}<strong className="text-[var(--gx-text)]">"we"</strong>, <strong className="text-[var(--gx-text)]">"us"</strong> or{" "}
-              <strong className="text-[var(--gx-text)]">"our"</strong>, it means the Grow Xeno business.
+              posts. We operate worldwide and are remote-first. When this policy says <strong className="text-[var(--gx-text)]">&ldquo;Grow Xeno&rdquo;</strong>,
+              {" "}<strong className="text-[var(--gx-text)]">&ldquo;we&rdquo;</strong>, <strong className="text-[var(--gx-text)]">&ldquo;us&rdquo;</strong> or{" "}
+              <strong className="text-[var(--gx-text)]">&ldquo;our&rdquo;</strong>, it means the Grow Xeno business.
             </p>
             <p>
               Questions about this policy or your data can be sent to{" "}
