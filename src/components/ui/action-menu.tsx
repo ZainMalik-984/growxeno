@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, MoreVertical, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -45,6 +45,8 @@ export function ActionMenu({
   className,
   buttonClassName,
   icon: TriggerIcon = MoreVertical,
+  trigger,
+  align = "end",
 }: {
   /** Accessible name of the ⋯ button, e.g. "Actions for Subscribers". */
   label: string;
@@ -53,6 +55,10 @@ export function ActionMenu({
   buttonClassName?: string;
   /** Shown on the button instead of ⋯. */
   icon?: LucideIcon;
+  /** The button's whole content, for a trigger with text. */
+  trigger?: ReactNode;
+  /** Which edge of the button the list lines up with. */
+  align?: "start" | "end";
 }) {
   const id = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -66,7 +72,7 @@ export function ActionMenu({
     setOpen(false);
   };
 
-  // Put the list under the button, right-aligned; above it when there's no room below.
+  // Put the list under the button; above it when there's no room below.
   const place = () => {
     const button = buttonRef.current;
     const menu = menuRef.current;
@@ -75,7 +81,8 @@ export function ActionMenu({
     const height = menu.offsetHeight || items.reduce((sum, item) => sum + (item === "separator" ? 9 : item.hint ? 50 : 36), 10);
     const below = rect.bottom + 4 + height <= window.innerHeight;
     menu.style.top = `${below ? rect.bottom + 4 : Math.max(8, rect.top - 4 - height)}px`;
-    menu.style.left = `${Math.max(8, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8))}px`;
+    const left = align === "start" ? rect.left : rect.right - MENU_WIDTH;
+    menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - MENU_WIDTH - 8))}px`;
   };
 
   // Native popover: keep React's state in step, place it, focus the first item.
@@ -169,7 +176,7 @@ export function ActionMenu({
           buttonClassName,
         )}
       >
-        <TriggerIcon aria-hidden="true" className="size-[18px]" />
+        {trigger ?? <TriggerIcon aria-hidden="true" className="size-[18px]" />}
       </button>
       <div
         ref={menuRef}
@@ -182,7 +189,7 @@ export function ActionMenu({
         style={{ width: MENU_WIDTH }}
         className={cn(
           "z-50 m-0 rounded-[10px] border border-zinc-200 bg-white p-1 text-left shadow-[0_8px_24px_rgba(16,24,40,0.12),0_2px_6px_rgba(16,24,40,0.08)]",
-          supported ? "fixed inset-auto" : "absolute right-0 top-9",
+          supported ? "fixed inset-auto" : cn("absolute top-9", align === "start" ? "left-0" : "right-0"),
         )}
       >
         {items.map((item, index) => {

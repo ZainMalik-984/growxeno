@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 /**
  * Search box (plus an optional checkbox toggle) that drives the URL, the same
  * pattern as `settings/users/user-list-controls.tsx` generalised for reuse —
- * Customers and other lists all need the same debounced "the URL is the
+ * Lists need the same debounced "the URL is the
  * state" search (specification Section 30).
  *
  * Depends on the query STRING, not the `URLSearchParams` object: `router.replace`

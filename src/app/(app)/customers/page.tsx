@@ -3,12 +3,13 @@ import Link from "next/link";
 import { SiWhatsapp } from "react-icons/si";
 import { z } from "zod";
 
-import { SearchFilter } from "@/components/filters/search-filter";
+import { CustomerFilterBar } from "./customer-filter-bar";
 import { NewCustomerButton } from "./new-customer-button";
 import { Breadcrumbs, EmptyState, PageHeader, Section } from "@/components/ui/page";
 import { Pagination } from "@/components/ui/pagination";
 import { Table, TableWrap, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { requirePermission } from "@/lib/auth/authorize";
+import { ADDED, CONTACT, LAST_ORDER, ORDER_ACTIVITY } from "@/lib/customers/filters";
 import { customerWhatsappUrl } from "@/lib/customers/whatsapp";
 import { CUSTOMERS_PAGE_SIZE, listCustomers, MAX_PAGE_SIZE } from "@/lib/customers/queries";
 import { parseQuery } from "@/lib/validation/url-params";
@@ -22,13 +23,23 @@ const searchParamsSchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
   size: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).catch(CUSTOMERS_PAGE_SIZE),
   new: z.literal("1").optional().catch(undefined),
+  orders: z.enum(ORDER_ACTIVITY).optional(),
+  lastOrder: z.enum(LAST_ORDER).optional(),
+  added: z.enum(ADDED).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  type: z.enum(["INDIVIDUAL", "COMPANY"]).optional(),
+  contact: z.enum(CONTACT).optional(),
 });
+
+const FILTER_PARAMS = ["orders", "lastOrder", "added", "from", "to", "type", "contact"] as const;
 
 export default async function CustomersPage({ searchParams }: PageProps<"/customers">) {
   const actor = await requirePermission("customers.view");
 
   const raw = await searchParams;
   const params = parseQuery(searchParamsSchema, {
+    ...raw,
     q: typeof raw.q === "string" ? raw.q : undefined,
     page: raw.page ?? 1,
     size: raw.size ?? CUSTOMERS_PAGE_SIZE,
@@ -36,11 +47,22 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
   });
   const canCreate = actor.permissions.has("customers.create");
 
-  const result = await listCustomers({ page: params.page, pageSize: params.size, search: params.q });
+  const { orders, lastOrder, added, from, to, type, contact } = params;
+  const result = await listCustomers({
+    page: params.page,
+    pageSize: params.size,
+    search: params.q,
+    filters: { orders, lastOrder, added, from, to, type, contact },
+  });
+  const filtered = Boolean(params.q) || FILTER_PARAMS.some((key) => params[key]);
 
   const buildHref = (target: number) => {
     const url = new URLSearchParams();
     if (params.q) url.set("q", params.q);
+    for (const key of FILTER_PARAMS) {
+      const value = params[key];
+      if (value) url.set(key, value);
+    }
     if (params.size !== CUSTOMERS_PAGE_SIZE) url.set("size", String(params.size));
     if (target > 1) url.set("page", String(target));
     const search = url.toString();
@@ -58,24 +80,15 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
         }
       />
 
-      <SearchFilter
-        id="customer-search"
-        label="Search customers by name or email"
-        placeholder="Search customers by name or email…"
-        initialSearch={params.q ?? ""}
-      />
+      <CustomerFilterBar initialSearch={params.q ?? ""} />
 
       <Section>
         {result.rows.length === 0 ? (
           <EmptyState
             title="No customers found"
-            description={
-              params.q
-                ? "No customer matches that search."
-                : "Add the first customer."
-            }
+            description={filtered ? "No customer matches that search or filter." : "Add the first customer."}
             action={
-              !params.q && canCreate ? <NewCustomerButton label="Add the first customer" /> : undefined
+              !filtered && canCreate ? <NewCustomerButton label="Add the first customer" /> : undefined
             }
           />
         ) : (
@@ -92,6 +105,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                     <TH>WhatsApp</TH>
                     <TH className="text-right">Orders</TH>
                     <TH>Last order</TH>
+                    {added ? <TH>Created</TH> : null}
                   </TR>
                 </THead>
                 <TBody>
@@ -140,6 +154,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                       <TD className="whitespace-nowrap text-ink-muted">
                         {customer.lastOrderAt ? dateFormat.format(customer.lastOrderAt) : <span className="text-ink-faint">—</span>}
                       </TD>
+                      {added ? <TD className="whitespace-nowrap text-ink-muted">{dateFormat.format(customer.createdAt)}</TD> : null}
                     </TR>
                   ))}
                 </TBody>

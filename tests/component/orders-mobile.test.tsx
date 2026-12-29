@@ -285,6 +285,29 @@ describe("Order filters on a phone", () => {
     expect(replace).toHaveBeenCalledWith("/orders?sort=date", { scroll: false });
   });
 
+  it("does not bring the filters back once a search has been cleared", async () => {
+    const user = userEvent.setup();
+    // The address stays as it was, as it does until the new page arrives.
+    search = "q=abc&source=FIVERR";
+    render(<OrderFilterBar initialSearch="abc" {...pickers} />);
+    replace.mockClear();
+    await user.click(screen.getAllByRole("button", { name: "Clear search and filters" })[0]!);
+    // Longer than the search box waits before it searches.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(replace.mock.calls).toEqual([["/orders", { scroll: false }]]);
+  });
+
+  it("keeps a search typed just before a filter was picked", async () => {
+    const user = userEvent.setup();
+    search = "mode=items";
+    render(<OrderFilterBar initialSearch="" {...pickers} showPay inline />);
+    replace.mockClear();
+    await user.type(screen.getAllByRole("searchbox")[0]!, "abc");
+    await user.click(screen.getByRole("button", { name: "Unpaid" }));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(replace.mock.calls).toEqual([["/orders?mode=items&q=abc&pay=unpaid", { scroll: false }]]);
+  });
+
   it("puts the worker and pay filters beside the search on the Items tab", async () => {
     const user = userEvent.setup();
     search = "mode=items";

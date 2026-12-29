@@ -1,6 +1,7 @@
 import "server-only";
 
-import type { PartyType } from "@/generated/prisma/client";
+import type { PartyType, Prisma } from "@/generated/prisma/client";
+import { customerFilterClauses, OPEN_ORDER_STATUSES, type CustomerFilters } from "@/lib/customers/filters";
 import { prisma } from "@/lib/db/prisma";
 
 /**
@@ -23,6 +24,7 @@ export type CustomerListRow = {
   whatsappNumber: string | null;
   orderCount: number;
   lastOrderAt: Date | null;
+  createdAt: Date;
 };
 
 export type CustomerListResult = {
@@ -37,6 +39,7 @@ export async function listCustomers(options: {
   page?: number;
   pageSize?: number;
   search?: string;
+  filters?: CustomerFilters;
 }): Promise<CustomerListResult> {
   const page = Math.max(1, Math.floor(options.page ?? 1));
   const pageSize = Math.min(
@@ -45,16 +48,20 @@ export async function listCustomers(options: {
   );
   const search = options.search?.trim();
 
-  const where = {
+  const filters = options.filters ?? {};
+  const repeatIds = filters.orders === "repeat" ? await listRepeatCustomerIds() : [];
+
+  const where: Prisma.CustomerWhereInput = {
     ...(search
       ? {
           OR: [
-            { name: { contains: search, mode: "insensitive" as const } },
-            { username: { contains: search, mode: "insensitive" as const } },
-            { email: { contains: search, mode: "insensitive" as const } },
+            { name: { contains: search, mode: "insensitive" } },
+            { username: { contains: search, mode: "insensitive" } },
+            { email: { contains: search, mode: "insensitive" } },
           ],
         }
       : {}),
+    AND: customerFilterClauses(filters, { repeatIds }),
   };
 
   const [total, customers] = await Promise.all([
@@ -69,6 +76,7 @@ export async function listCustomers(options: {
         email: true,
         phone: true,
         whatsappNumber: true,
+        createdAt: true,
         _count: { select: { orders: true } },
         orders: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
       },
@@ -89,6 +97,16 @@ export async function listCustomers(options: {
     pageSize,
     pageCount: Math.max(1, Math.ceil(total / pageSize)),
   };
+}
+
+/** Customers with two or more orders. */
+async function listRepeatCustomerIds(): Promise<string[]> {
+  const groups = await prisma.order.groupBy({
+    by: ["customerId"],
+    where: { customerId: { not: null } },
+    having: { customerId: { _count: { gt: 1 } } },
+  });
+  return groups.flatMap((group) => (group.customerId ? [group.customerId] : []));
 }
 
 export type CustomerDetail = {
@@ -166,7 +184,7 @@ export type CustomerOrderStats = {
 export async function getCustomerOrderStats(customerId: string): Promise<CustomerOrderStats> {
   const [orderCount, openCount, spent, range] = await Promise.all([
     prisma.order.count({ where: { customerId } }),
-    prisma.order.count({ where: { customerId, status: { notIn: ["COMPLETED", "DELIVERED", "FINALIZED", "CANCELLED"] } } }),
+    prisma.order.count({ where: { customerId, status: { in: [...OPEN_ORDER_STATUSES] } } }),
     prisma.order.groupBy({
       by: ["currency"],
       where: { customerId, refunded: false, status: { not: "CANCELLED" } },

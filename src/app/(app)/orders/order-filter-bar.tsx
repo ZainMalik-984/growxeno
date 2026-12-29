@@ -5,6 +5,7 @@ import { ArrowUpDown, Camera, Search, SlidersHorizontal, X } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useState, useTransition } from "react";
 
+import { CONTROL, CountBadge, ICON_BUTTON, Picker } from "@/components/filters/filter-controls";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Input } from "@/components/ui/input";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
@@ -16,14 +17,6 @@ const DEBOUNCE_MS = 300;
 const PANEL_KEYS = ["source", "fiverrAccount", "worker", "outsourcedWorker", "service", "category", "screenshots", "pay"] as const;
 /** Everything "Clear all" resets. `sort`, `view` and `size` are display choices, not filters, so they stay. */
 const ALL_FILTER_KEYS = [...PANEL_KEYS, "q", "status", "overdue", "due", "dueThisWeek", "assigned", "amountMin", "amountMax"];
-
-/** Field chrome matching the New Order page. */
-const CONTROL =
-  "h-10 rounded-[8px] border border-zinc-200 bg-white px-3 text-sm text-ink shadow-[0_1px_1px_rgba(16,24,40,0.03)] " +
-  "hover:border-zinc-300 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10";
-
-/** A bare icon inside the search input. */
-const ICON_BUTTON = "relative grid size-7 place-items-center rounded-[6px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
 
 type PickerOption = { id: string; label: string };
 /** `group`: the service's category name. */
@@ -71,32 +64,17 @@ export function OrderFilterBar({
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialSearch);
+  /** Typed but not yet in the address; null once it is, or once it is cleared. */
+  const [unsent, setUnsent] = useState<string | null>(null);
 
   const currentQuery = searchParams.toString();
   const panelCount = PANEL_KEYS.filter((key) => searchParams.has(key)).length;
   // Open by default when a hidden filter is already active, so it is visible on arrival.
   const [expanded, setExpanded] = useState(panelCount > 0);
 
-  useEffect(() => {
-    // Only a changed search goes back to page 1: arriving on a later page keeps it.
-    if (query.trim() === (searchParams.get("q") ?? "")) return;
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams(currentQuery);
-      const trimmed = query.trim();
-      if (trimmed) params.set("q", trimmed);
-      else params.delete("q");
-      params.delete("page");
-      const next = params.toString();
-      if (next === currentQuery) return;
-      startTransition(() => {
-        router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
-      });
-    }, DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
-
   const replaceWith = (params: URLSearchParams) => {
+    // Cancels a search still waiting, which would write the old filters back.
+    setUnsent(null);
     params.delete("page");
     startTransition(() => {
       const next = params.toString();
@@ -106,13 +84,23 @@ export function OrderFilterBar({
 
   const update = (changes: Record<string, string | undefined>) => {
     const params = new URLSearchParams(currentQuery);
-    for (const [key, value] of Object.entries(changes)) {
+    // A search typed a moment ago goes along.
+    const typed = unsent === null ? {} : { q: unsent.trim() };
+    for (const [key, value] of Object.entries({ ...typed, ...changes })) {
       if (value) params.set(key, value);
       else params.delete(key);
     }
     replaceWith(params);
   };
   const setParam = (key: string, value: string) => update({ [key]: value });
+
+  useEffect(() => {
+    // Only a changed search goes back to page 1: arriving on a later page keeps it.
+    if (unsent === null || unsent.trim() === (searchParams.get("q") ?? "")) return;
+    const timer = setTimeout(() => update({}), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unsent]);
 
   const clearAll = () => {
     const params = new URLSearchParams(currentQuery);
@@ -219,7 +207,10 @@ export function OrderFilterBar({
         id={id}
         type="search"
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setUnsent(event.target.value);
+        }}
         placeholder={compact ? "Search orders, customers, links…" : "Search orders…"}
         // The browser's own clear cross would sit beside ours.
         className={cn(CONTROL, "w-full pl-9 pr-20 [&::-webkit-search-cancel-button]:hidden", compact ? "h-9 text-[13px]" : "h-11")}
@@ -358,15 +349,6 @@ export function OrderFilterBar({
   );
 }
 
-/** How many filters are on, pinned to the corner of the filter icon. */
-function CountBadge({ count }: { count: number }) {
-  return (
-    <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-indigo-600 px-1 text-[9px] font-semibold leading-none text-white">
-      {count}
-    </span>
-  );
-}
-
 /** Tabs for a filter with few choices; "All" clears it. */
 export function Segmented({
   label,
@@ -418,36 +400,6 @@ function Options({ options }: { options: readonly PickerOption[] }) {
       {option.label}
     </option>
   ));
-}
-
-function Picker({
-  label,
-  value,
-  onChange,
-  children,
-  show = true,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-  /** False when the actor may not see this list (it is not loaded at all). */
-  show?: boolean;
-}) {
-  if (!show) return null;
-  return (
-    <label className="block min-w-0 space-y-1.5">
-      <span className="block text-[13px] font-medium text-zinc-800">{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(CONTROL, "w-full", value && "border-indigo-300 bg-indigo-50/40")}
-      >
-        <option value="">Any</option>
-        {children}
-      </select>
-    </label>
-  );
 }
 
 /** A toggle above the list. */
