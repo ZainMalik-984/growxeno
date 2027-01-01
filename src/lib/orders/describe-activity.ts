@@ -20,6 +20,8 @@ export type ActivityKind =
   | "screenshots"
   | "withdraw"
   | "note"
+  | "alert"
+  | "alert-resolved"
   | "other";
 
 export type ActivityDetail =
@@ -126,6 +128,21 @@ export function describeActivity(action: string, summary: string, actorLabel: st
 
     case "order.note_added":
       return { ...base, kind: "note", verb: "added a note" };
+
+    // The alert's text can run over several lines, hence [\s\S].
+    case "order.alert_raised":
+    case "order.alert_updated":
+    case "order.alert_resolved":
+      if ((m = /^(.+?) ((?:raised|updated|resolved) (?:an? |the )(?:internal alert|alert for all)) on order #\d+: ([\s\S]+)$/.exec(summary))) {
+        return {
+          ...base,
+          kind: action === "order.alert_resolved" ? "alert-resolved" : "alert",
+          actor: m[1]!,
+          verb: m[2]!,
+          detail: { type: "text", text: m[3]! },
+        };
+      }
+      break;
   }
 
   // Unrecognised: the sentence itself, without the order number the page already shows.

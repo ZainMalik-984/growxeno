@@ -24,6 +24,7 @@ const row: OrderListRow = {
   currency: "USD",
   itemCount: 0,
   items: [],
+  openAlerts: [{ audience: "INTERNAL", level: "WARNING", body: "Client has not paid" }],
   createdAt: new Date("2026-12-01T00:00:00Z"),
 };
 
@@ -39,5 +40,13 @@ describe("orders list source", () => {
   it("is never included for an outsourced worker", () => {
     const [worker] = toOrdersTableRows([row], { identity: { userId: "u2", outsourcedWorkerId: "w1" }, visibility: everything, canChangeItemStatus: true });
     expect(worker?.source).toBeNull();
+  });
+
+  it("marks open alerts for the team only", () => {
+    const options = { visibility: everything, canChangeItemStatus: true };
+    const [team] = toOrdersTableRows([row], { ...options, identity: { userId: "u1", outsourcedWorkerId: null } });
+    const [worker] = toOrdersTableRows([row], { ...options, identity: { userId: "u2", outsourcedWorkerId: "w1" } });
+    expect(team?.alerts).toHaveLength(1);
+    expect(worker?.alerts).toEqual([]);
   });
 });

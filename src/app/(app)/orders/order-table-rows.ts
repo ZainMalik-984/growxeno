@@ -8,7 +8,7 @@ import type { OrderListItemRow, OrderListRow } from "@/lib/orders/queries";
 import { CLOSED_ORDER_STATUSES, deriveOrderStatus, ORDER_ITEM_STATUS_LABELS, ORDER_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { ITEM_STATUS_TONE, ORDER_STATUS_TONE } from "@/lib/orders/status-tone";
 import { safeExternalHref } from "@/lib/orders/safe-href";
-import { earliest, redactOrderListItems, type OrderVisibility } from "@/lib/orders/visibility";
+import { earliest, redactOrderListItems, seesInternalAlerts, type OrderVisibility } from "@/lib/orders/visibility";
 import { SERVICE_METRIC_TYPE_LABELS } from "@/lib/services/metric-type";
 import { orderSourceInfo } from "@/lib/orders/source-info";
 import type { OrdersTableRow } from "./orders-table";
@@ -62,6 +62,8 @@ export function toOrdersTableRows(
       // Where the order came from (owner request, 2026-11-15): admins and employees only, never an outsourced
       // worker (2026-12-24), whatever permissions that account holds.
       source: identity.outsourcedWorkerId ? null : orderSourceInfo(order, visibility),
+      // The ⚠ beside the name is for the team; a worker's tasks carry their own (worker-tasks.ts).
+      alerts: seesInternalAlerts(visibility, identity) ? order.openAlerts : [],
       status: rowStatus,
       statusLabel: ORDER_STATUS_LABELS[rowStatus],
       statusTone: ORDER_STATUS_TONE[rowStatus],

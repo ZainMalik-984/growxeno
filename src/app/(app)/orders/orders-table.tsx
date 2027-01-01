@@ -15,6 +15,8 @@ import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import { DeadlineCountdown, formatDeadlineDate, useNowMinute } from "@/components/ui/deadline";
 import { CustomerContactLines } from "@/components/customers/customer-contact";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
+import { ALERT_AUDIENCE_LABELS, ALERT_LEVEL_LABELS, worstFirst, type OrderAlertRow } from "@/lib/orders/alert-rules";
+import { ALERT_TONE } from "@/lib/orders/alert-tone";
 import type { OrderSourceInfo } from "@/lib/orders/source-info";
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-dot";
 import { changeOrderItemStatusAction, deleteOrderAction } from "@/lib/orders/actions";
@@ -70,6 +72,8 @@ export type OrdersTableRow = {
   customerName: string | null;
   /** The Fiverr profile, or an External order's details (2026-11-15). Null for anyone but admins and employees. */
   source?: OrderSourceInfo | null;
+  /** Open alerts, marked beside the name; empty for anyone outside the team (2026-12-31). */
+  alerts?: ReadonlyArray<Pick<OrderAlertRow, "audience" | "level" | "body">>;
   status: import("@/generated/prisma/client").OrderStatus;
   statusLabel: string;
   statusTone: StatusTone;
@@ -404,6 +408,7 @@ function OrderRow({
           ) : (
             <span className="text-[14px] font-semibold tabular-nums text-zinc-900">Order #{order.orderNumber}</span>
           )}
+          <AlertMark order={order} />
         </div>
 
         {first ? (
@@ -494,6 +499,20 @@ function OrderRow({
         </ul>
       ) : null}
     </li>
+  );
+}
+
+/** A mark for an order with an open alert, in its worst level: the text on hover, the order on click. Above the row's own link. */
+function AlertMark({ order }: { order: OrdersTableRow }) {
+  const alerts = worstFirst(order.alerts ?? []);
+  const worst = alerts[0];
+  if (!worst) return null;
+  const text = alerts.map((alert) => `${ALERT_LEVEL_LABELS[alert.level]}, ${ALERT_AUDIENCE_LABELS[alert.audience].toLowerCase()}: ${alert.body}`).join("\n");
+  const { icon: Icon, mark } = ALERT_TONE[worst.level];
+  return (
+    <Link href={`/orders/${order.id}`} title={text} aria-label={`Order #${order.orderNumber} needs attention. ${text}`} className="relative shrink-0 rounded-[4px]">
+      <Icon aria-hidden="true" className={cn("size-4", mark)} />
+    </Link>
   );
 }
 

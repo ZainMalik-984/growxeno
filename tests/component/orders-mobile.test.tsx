@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -298,12 +298,12 @@ describe("Order filters on a phone", () => {
   });
 
   it("keeps a search typed just before a filter was picked", async () => {
-    const user = userEvent.setup();
     search = "mode=items";
     render(<OrderFilterBar initialSearch="" {...pickers} showPay inline />);
     replace.mockClear();
-    await user.type(screen.getAllByRole("searchbox")[0]!, "abc");
-    await user.click(screen.getByRole("button", { name: "Unpaid" }));
+    // Back to back, so a slow machine cannot let the search debounce run in between.
+    fireEvent.change(screen.getAllByRole("searchbox")[0]!, { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unpaid" }));
     await new Promise((resolve) => setTimeout(resolve, 450));
     expect(replace.mock.calls).toEqual([["/orders?mode=items&q=abc&pay=unpaid", { scroll: false }]]);
   });

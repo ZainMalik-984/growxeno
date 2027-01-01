@@ -9,16 +9,18 @@ import { CONTROL, CountBadge, ICON_BUTTON, Picker } from "@/components/filters/f
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Input } from "@/components/ui/input";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
+import { ALERT_FILTER_LABELS, ALERT_FILTERS } from "@/lib/orders/alert-rules";
 import { cn } from "@/lib/utils";
 
 const DEBOUNCE_MS = 300;
 
 /** Filters that live behind "Filters" — counted on its button so hidden filters are never forgotten. */
-const PANEL_KEYS = ["source", "fiverrAccount", "worker", "outsourcedWorker", "service", "category", "screenshots", "pay"] as const;
+const PANEL_KEYS = ["source", "fiverrAccount", "worker", "outsourcedWorker", "service", "category", "screenshots", "pay", "alert"] as const;
 /** Everything "Clear all" resets. `sort`, `view` and `size` are display choices, not filters, so they stay. */
 const ALL_FILTER_KEYS = [...PANEL_KEYS, "q", "status", "overdue", "due", "dueThisWeek", "assigned", "amountMin", "amountMax"];
 
 type PickerOption = { id: string; label: string };
+const ALERT_OPTIONS: readonly PickerOption[] = ALERT_FILTERS.map((id) => ({ id, label: ALERT_FILTER_LABELS[id] }));
 /** `group`: the service's category name. */
 type ServiceOption = PickerOption & { group?: string };
 
@@ -39,10 +41,13 @@ export function OrderFilterBar({
   showRequests = false,
   showSort = false,
   showPay = false,
+  showAlerts = false,
   inline = false,
 }: {
   /** Worker pay, paid or unpaid: only for those who may see costs. */
   showPay?: boolean;
+  /** Open alerts: the team's filter (2027-01-02). */
+  showAlerts?: boolean;
   /** Desktop: the filters sit in the search row, with no panel to open. */
   inline?: boolean;
   /** The phone sort menu: order date or deadline (2026-12-25). */
@@ -181,6 +186,9 @@ export function OrderFilterBar({
       <Picker show={outsourcedWorkers.length > 0} label="Outsourced worker" value={get("outsourcedWorker")} onChange={(v) => setParam("outsourcedWorker", v)}>
         <Options options={outsourcedWorkers} />
       </Picker>
+      <Picker show={showAlerts} label="Alert" value={get("alert")} onChange={(v) => setParam("alert", v)}>
+        <Options options={ALERT_OPTIONS} />
+      </Picker>
     </>
   );
 
@@ -198,7 +206,8 @@ export function OrderFilterBar({
 
   /** The search input with clear and filter icons at its right end. */
   const searchBox = (id: string, filterButton: ReactNode, compact = false) => (
-    <div className="relative min-w-0 flex-1">
+    // Beside other controls (the Items tab), they wrap before the search is squeezed.
+    <div className={cn("relative min-w-0 flex-1", compact && inline && "min-w-56")}>
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
       <label htmlFor={id} className="sr-only">
         Search orders, customers, links…
@@ -326,6 +335,17 @@ export function OrderFilterBar({
             <Options options={outsourcedWorkers} />
           </select>
         ) : null}
+        {inline && showAlerts ? (
+          <select
+            aria-label="Alert"
+            value={get("alert")}
+            onChange={(event) => setParam("alert", event.target.value)}
+            className={cn(CONTROL, "h-9 w-52 text-[13px]", get("alert") && "border-indigo-300 bg-indigo-50/40")}
+          >
+            <option value="">All items</option>
+            <Options options={ALERT_OPTIONS} />
+          </select>
+        ) : null}
         {inline ? payTabs(true) : null}
         {pills}
       </div>
@@ -341,7 +361,7 @@ export function OrderFilterBar({
               {requests}
             </div>
           ) : null}
-          <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{pickers}</div>
+          <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">{pickers}</div>
         </div>
       ) : null}
     </div>

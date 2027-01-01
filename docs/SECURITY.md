@@ -43,6 +43,11 @@ and deleted by `scripts/e2e-worker-fixture.ts`):
 - `/search` → nothing from any category they may not view. `/daily-stats/export` → 403.
 - Sidebar → no Finance, Reports, CRM, Communication or Settings entries.
 
+**Order alerts (2026-12-31).** An internal alert never reaches an outsourced worker, even one whose
+account was granted wider permissions: `redactOrderDetail` drops it and the activity lines that quote
+it, and the worker task query selects only alerts for all. Text typed into an alert for all is read by
+workers as written; nothing can filter it, so the form says so.
+
 ## 3. Findings from the Phase 10 audit, and their fixes
 
 | # | Finding | Severity | Fix |

@@ -23,6 +23,8 @@ import { getNewInquiriesSummary } from "@/lib/inquiries/queries";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_VALUES, ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { ITEM_STATUS_TONE, ORDER_STATUS_TONE } from "@/lib/orders/status-tone";
 import { orderVisibility } from "@/lib/orders/visibility";
+import { ALERT_LEVEL_LABELS } from "@/lib/orders/alert-rules";
+import { ALERT_TONE } from "@/lib/orders/alert-tone";
 import { listWorkerTasks, type WorkerTask } from "@/lib/orders/worker-tasks";
 import { getWorkload } from "@/lib/outsourced-workers/workload-queries";
 import { WorkloadLines } from "@/components/orders/workload";
@@ -417,6 +419,19 @@ function AttentionItem({ row, now }: { row: AttentionRow; now: number }) {
 }
 
 /** One of the worker's own tasks: what it is, the channel, delivered / needed, and when it's due. */
+/** The first line of the order's alert on a task card, in its level's colours. */
+function TaskAlertLine({ alert }: { alert: NonNullable<WorkerTask["alert"]> }) {
+  const tone = ALERT_TONE[alert.level];
+  const Icon = tone.icon;
+  return (
+    <span className={cn("mt-2 flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs font-medium ring-1 ring-inset", tone.box, tone.text, tone.ring)}>
+      <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", tone.mark)} />
+      <span className="sr-only">{ALERT_LEVEL_LABELS[alert.level]}: </span>
+      <span className="min-w-0 truncate">{alert.body.split("\n")[0]}</span>
+    </span>
+  );
+}
+
 function TaskItem({ task, now }: { task: WorkerTask; now: number }) {
   const start = Math.max(0, task.startingCount ?? 0);
   const required = task.targetCount !== null ? Math.max(0, task.targetCount - start) : null;
@@ -436,6 +451,7 @@ function TaskItem({ task, now }: { task: WorkerTask; now: number }) {
           </span>
           <StatusBadge tone={ITEM_STATUS_TONE[task.status]} label={ORDER_ITEM_STATUS_LABELS[task.status]} className="shrink-0 px-2 py-0.5" />
         </span>
+        {task.alert ? <TaskAlertLine alert={task.alert} /> : null}
         {percent !== null && required !== null && unit ? (
           <span className="mt-2.5 block">
             <span className="flex items-center gap-2.5">

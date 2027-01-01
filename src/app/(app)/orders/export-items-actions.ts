@@ -4,7 +4,8 @@ import { z } from "zod";
 
 import { authorizeAction } from "@/lib/auth/authorize";
 import { resolveScope } from "@/lib/permissions/scope";
-import { orderVisibility } from "@/lib/orders/visibility";
+import { orderVisibility, seesInternalAlerts } from "@/lib/orders/visibility";
+import { ALERT_FILTERS } from "@/lib/orders/alert-rules";
 import { listFlatOrderItems } from "@/lib/orders/queries";
 import { ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { completedOf, needOf, remainingOf } from "./item-columns";
@@ -34,6 +35,7 @@ const filtersSchema = z.object({
   outsourcedWorkerId: z.uuid().optional(),
   itemStatus: z.array(z.enum(["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"])).optional(),
   workerPay: z.enum(["paid", "unpaid"]).optional(),
+  alert: z.enum(ALERT_FILTERS).optional(),
 });
 
 export async function fetchExportItems(
@@ -67,6 +69,8 @@ export async function fetchExportItems(
       itemStatus: filters.itemStatus?.length ? filters.itemStatus : undefined,
       // As on the page: what workers are paid is a cost, so only those who may see it filter by it.
       workerPay: visibility.costs ? filters.workerPay : undefined,
+      // As on the page: alerts are the team's.
+      alert: seesInternalAlerts(visibility, { userId: actor.user.id, outsourcedWorkerId: actor.outsourcedWorkerId }) ? filters.alert : undefined,
     },
     scope,
     { limit: EXPORT_LIMIT },

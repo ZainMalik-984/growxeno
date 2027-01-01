@@ -40,6 +40,7 @@ const order = {
   activity: [{ id: "a1", action: "order.updated", summary: "Deadline moved", actorLabel: "Admin Person", createdAt: new Date() }],
   internalNotes: [{ id: "n1", body: "Paid Inzmam 160 PKR for his part", author: { fullName: "Admin Person" }, createdAt: new Date() }],
   items: [item("mine", WORKER, "67.89"), item("theirs", OTHER, "9999.00")],
+  alerts: [],
 } as unknown as OrderDetail;
 
 describe("orderVisibility", () => {
@@ -209,5 +210,37 @@ describe("canChangeWholeOrderStatus", () => {
   it("allows people who manage every order", () => {
     expect(canChangeWholeOrderStatus(has("orders.view", "orders.view.all", "orders.change_status"))).toBe(true);
     expect(canChangeWholeOrderStatus(has("orders.view", "orders.view.all"))).toBe(false);
+  });
+});
+
+describe("order alerts", () => {
+  const alert = (id: string, audience: "INTERNAL" | "ALL") => ({ id, audience, level: "WARNING" as const, body: `alert ${id}`, createdByLabel: "Admin Person", createdAt: new Date(), closedAt: null, closeReason: null, closedByLabel: null, resolutionNote: null });
+  const withAlerts = (status: string) =>
+    ({
+      ...order,
+      items: [{ ...item("mine", null, "67.89", "external-1"), status }, item("theirs", OTHER, "9999.00")],
+      alerts: [alert("for-team", "INTERNAL"), alert("for-all", "ALL")],
+      activity: [...order.activity, { id: "a2", action: "order.alert_raised", summary: "raised an internal alert: alert for-team", actorLabel: "Admin Person", createdAt: new Date() }],
+    }) as unknown as OrderDetail;
+  const worker = identity("user-for-external-1", "external-1");
+  // Wide permissions on purpose: an outsourced account is never internal.
+  const everything = orderVisibility(() => true);
+
+  it("keeps internal alerts, and their activity lines, from an outsourced worker", () => {
+    for (const visibility of [orderVisibility(has("orders.view")), everything]) {
+      const redacted = redactOrderDetail(withAlerts("PROCESSING"), worker, visibility);
+      expect(redacted.alerts.map((a) => a.id)).toEqual(["for-all"]);
+      expect(JSON.stringify(redacted)).not.toContain("alert for-team");
+    }
+  });
+
+  it("drops the alert for all once the worker's only task is cancelled", () => {
+    expect(redactOrderDetail(withAlerts("CANCELLED"), worker, orderVisibility(has("orders.view"))).alerts).toEqual([]);
+  });
+
+  it("gives the team both", () => {
+    const redacted = redactOrderDetail(withAlerts("PROCESSING"), identity("admin"), orderVisibility(has("orders.view", "orders.view.all")));
+    expect(redacted.alerts).toHaveLength(2);
+    expect(redacted.activity).toHaveLength(2);
   });
 });

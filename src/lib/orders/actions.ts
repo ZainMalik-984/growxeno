@@ -6,6 +6,8 @@ import { z } from "zod";
 import { authorizeAction } from "@/lib/auth/authorize";
 import { parseInstant } from "@/lib/time/pkt";
 import { canChangeWholeOrderStatus } from "./visibility";
+import { ALERT_LEVELS, ALERT_MAX_NOTE, ALERT_MAX_TEXT } from "./alert-rules";
+import { raiseOrderAlert, resolveOrderAlert } from "./alerts";
 import {
   acceptItemDelivery,
   setItemWorkerPaid,
@@ -455,6 +457,60 @@ export async function addOrderNoteAction(input: unknown): Promise<ActionResult> 
   return { ok: true, message: "Note added." };
 }
 
+
+// ---------------------------------------------------------------------------
+// Order alerts (alerts.ts) — the service also requires sight of every order
+// ---------------------------------------------------------------------------
+
+/** Every screen an alert shows on. */
+function revalidateAlertScreens(orderId: string) {
+  revalidatePath(`/orders/${orderId}`);
+  revalidatePath("/orders");
+  revalidatePath("/dashboard");
+}
+
+const raiseAlertSchema = z.object({
+  orderId: uuid,
+  body: z.string().trim().min(1, "Write what needs attention.").max(ALERT_MAX_TEXT, `Keep it under ${ALERT_MAX_TEXT} characters.`),
+  audience: z.enum(["INTERNAL", "ALL"], { error: "Choose who should see this." }),
+  level: z.enum(ALERT_LEVELS, { error: "Choose a level." }),
+  /** The alert being updated, as it was when the dialog opened; null to add one. */
+  replacesAlertId: uuid.nullable(),
+});
+
+export async function raiseOrderAlertAction(input: unknown): Promise<ActionResult> {
+  const parsed = raiseAlertSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." };
+
+  const auth = await authorizeAction("orders.comment");
+  if (!auth.ok) return { ok: false, error: auth.message };
+
+  const result = await raiseOrderAlert(auth.actor, parsed.data);
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidateAlertScreens(parsed.data.orderId);
+  return { ok: true, message: parsed.data.replacesAlertId ? "Alert updated." : "Alert added." };
+}
+
+const resolveAlertSchema = z.object({
+  orderId: uuid,
+  alertId: uuid,
+  note: z.string().trim().max(ALERT_MAX_NOTE, `Keep the note under ${ALERT_MAX_NOTE} characters.`).optional(),
+});
+
+export async function resolveOrderAlertAction(input: unknown): Promise<ActionResult> {
+  const parsed = resolveAlertSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid request." };
+
+  const auth = await authorizeAction("orders.comment");
+  if (!auth.ok) return { ok: false, error: auth.message };
+
+  const result = await resolveOrderAlert(auth.actor, parsed.data);
+  if (!result.ok) return { ok: false, error: result.error };
+
+  revalidateAlertScreens(parsed.data.orderId);
+  return { ok: true, message: "Alert resolved." };
+}
 
 const reassignRemainderSchema = z.object({
   itemId: uuid,

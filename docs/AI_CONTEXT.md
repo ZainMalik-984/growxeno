@@ -363,7 +363,7 @@ Order ─0:N─ Customer
 Order ─0:N─ FiverrAccount(only when source = FIVERR)
 Order ─1:N─ OrderItem ─N:1─ Service, ─N:1─ Category(snapshotted)
 OrderItem ─N:1─ User(workerId) XOR ─N:1─ OutsourcedWorker
-Order ─1:N─ OrderNote(→User author), ─1:N─ OrderActivity(→User? actor)
+Order ─1:N─ OrderNote(→User author), ─1:N─ OrderActivity(→User? actor), ─1:N─ OrderAlert (open or closed; one open per audience)
 
 User ─1:N─ AuditLog(as actor), ─1:N─ OrderActivity(as actor), ─1:N─ OrderItem(as assigned worker)
 User ─1:N─ DailyStat(as subject), ─1:N─ DailyStat(as createdBy — usually an admin, not the subject)

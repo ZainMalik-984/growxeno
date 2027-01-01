@@ -115,6 +115,16 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, name = /Action
 }
 
 describe("WorkerTasksTable", () => {
+  it("shows the order's alert on the row and in the popup", async () => {
+    const user = userEvent.setup();
+    render(<WorkerTasksTable rows={[row({ alert: { level: "DANGER", body: "Use the new channel link", createdAt: new Date() } })]} />);
+    expect(list().getByText("Use the new channel link")).toBeInTheDocument();
+    await user.click(list().getByRole("button", { name: /Details for/ }));
+    const popup = within(screen.getByRole("region", { name: "Order alert" }));
+    expect(popup.getByText("Use the new channel link")).toBeInTheDocument();
+    expect(popup.getByText("Danger")).toBeInTheDocument();
+  });
+
   it("shows the ring, channel name, delivered count, pay and a large elapsed time", () => {
     render(<WorkerTasksTable rows={[row({})]} />);
     expect(list().getByRole("img", { name: "10% done" })).toBeInTheDocument();

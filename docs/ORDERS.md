@@ -514,3 +514,30 @@ is **how many** round trips a mutation makes.
 
 Workers never receive the order's own deadline, source, reference, notes or creator (`redactOrderDetail`,
 `orderDetails` flag). The rule lives in `src/lib/settings/worker-deadline.ts` (pure, unit-tested).
+
+## 19. Order alerts (2026-12-31)
+
+Something on an order that needs attention, shown at the top of `/orders/[id]` until resolved. The
+rules are in `src/lib/orders/alert-rules.ts`, the writes in `alerts.ts`.
+
+- Creating one **asks who sees it**: `INTERNAL` (admins and employees) or `ALL` (also outsourced
+  workers). Nothing is preselected.
+- **Level (2027-01-02):** Info, Warning or Danger, each with its own colour and icon, and named in
+  words. The form starts on Warning. The most urgent shows first, and an order's mark takes the worst
+  open level. Update can change it. It is not written into the activity line; the history shows it.
+- **One open alert per audience**, so an internal note never replaces what workers are reading. The
+  database enforces it (unique on `open_order_id`, `audience`).
+- Rows are never edited or deleted. **Update** closes the row as `REPLACED` and adds a new one;
+  **Resolve** closes it as `RESOLVED` with an optional note. The Alert button lists every past one.
+- **Who may write:** `orders.comment` and `orders.view.all`, never an account linked to an outsourced
+  worker.
+- **Who reads:** the team sees everything. An outsourced worker with a non-cancelled item on the order
+  sees only the open `ALL` alert, as text and date: on their task list, the task popups, the dashboard
+  and the order page. That includes a worker assigned after it was written. No names, history or
+  resolve note, and no notification is sent.
+- The orders list and customer page mark an order with an open alert with ⚠ (team only).
+- **Filter (2027-01-02):** the Orders and Items tabs, and the items export, can be narrowed to an open
+  alert (any, danger, warning, info, internal only, or shown to workers), in the URL as `?alert=`. Team only; ignored for
+  anyone else. With no status chosen it looks through every status, as a search does, so an alert on
+  a delivered order is not missed.
+- It is a reminder only: it blocks no status change or delivery.

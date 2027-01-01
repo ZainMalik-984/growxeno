@@ -31,7 +31,8 @@ import {
 import { aggregateProgress } from "@/lib/orders/progress";
 import { completionBlocker } from "@/lib/orders/completion";
 import { STAT_KEY_LABELS } from "@/lib/services/tracked-stats";
-import { orderVisibility } from "@/lib/orders/visibility";
+import { orderVisibility, seesInternalAlerts } from "@/lib/orders/visibility";
+import { ALERT_FILTERS } from "@/lib/orders/alert-rules";
 import { listAssignableServices, listServicesForOrderPicker } from "@/lib/services/queries";
 import { getWorkloads } from "@/lib/outsourced-workers/workload-queries";
 import { EMPTY_WORKLOAD } from "@/lib/outsourced-workers/workload";
@@ -79,6 +80,8 @@ const searchParamsSchema = z.object({
   dueThisWeek: z.enum(["1"]).optional(),
   // Orders with a screenshot request waiting for the team (2026-11-11).
   screenshots: z.enum(["1"]).optional(),
+  // Orders, or their items, with an open alert (2027-01-02). The team only.
+  alert: z.enum(ALERT_FILTERS).optional().catch(undefined),
   // By deadline or order date (2026-12-25); newest orders first when absent.
   sort: z.enum(["deadline", "-deadline", "date", "-date"]).optional().catch(undefined),
   amountMin: z.string().trim().max(20).optional(),
@@ -116,8 +119,13 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const canViewAll = scope === "ALL";
   const orderScope: OrderScope = canViewAll ? { mode: "ALL" } : { mode: "ASSIGNED", ...identity };
   const isItemsMode = params.mode === "items";
-  // No status in the URL: the Active tab, unless searching, which looks through every status.
-  const statusView: StatusView = params.status ?? (params.q ? "ALL" : "ACTIVE");
+  // Alerts are the team's; for anyone else the filter is ignored, so it can't be used to probe them.
+  const seesAlerts = seesInternalAlerts(visibility, identity);
+  const alertFilter = seesAlerts ? params.alert : undefined;
+  // Searching or filtering by alert looks through every status: an alert can sit on a delivered order.
+  const spansStatuses = Boolean(params.q || alertFilter);
+  // No status in the URL: the Active tab, unless it spans every status.
+  const statusView: StatusView = params.status ?? (spansStatuses ? "ALL" : "ACTIVE");
   const seesSource = visibility.orderDetails && visibility.parties;
   const listFilters: OrderListFilters = {
     page: params.page,
@@ -147,6 +155,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
     dueThisWeek: params.dueThisWeek === "1",
     // Only the team answers requests, so only they filter by them.
     screenshotRequests: visibility.allItems && params.screenshots === "1",
+    alert: alertFilter,
     // The order's own deadline is an order detail, so only those who may see it sort by it.
     sort: visibility.orderDetails ? params.sort : undefined,
     // An amount filter is a side channel onto totals the actor may not see (binary-search a price).
@@ -196,6 +205,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
             itemStatus: params.itemStatus ?? undefined,
             // What workers are paid is a cost: only those who may see it filter by it.
             workerPay: visibility.costs ? params.pay : undefined,
+            alert: alertFilter,
             page: params.page,
             pageSize: params.size,
             expand: true,
@@ -300,9 +310,10 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
             <ExportItemsModal
               outsourcedWorkers={outsourcedWorkers.map((w) => ({ id: w.id, name: w.name }))}
               showPay={visibility.costs}
+              showAlerts={seesAlerts}
               screen={
                 isItemsMode
-                  ? { search: params.q, itemStatus: params.itemStatus, outsourcedWorkerId: params.outsourcedWorker, pay: visibility.costs ? params.pay : undefined }
+                  ? { search: params.q, itemStatus: params.itemStatus, outsourcedWorkerId: params.outsourcedWorker, pay: visibility.costs ? params.pay : undefined, alert: alertFilter }
                   : null
               }
             />
@@ -382,6 +393,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               showSource={false}
               showRequests={false}
               showPay={visibility.costs}
+              showAlerts={seesAlerts}
               inline
             />
             <OrderItemsTable
@@ -406,7 +418,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
           </div>
         ) : (
           <div className="space-y-4 md:space-y-3">
-            {statusCounts ? <StatusTabs params={params} counts={statusCounts} view={statusView} /> : null}
+            {statusCounts ? <StatusTabs params={params} counts={statusCounts} view={statusView} spansStatuses={spansStatuses} /> : null}
 
             <OrderFilterBar
               initialSearch={params.q ?? ""}
@@ -417,6 +429,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
               categories={categories.map((c) => ({ id: c.id, label: c.name }))}
               showSource={visibility.orderDetails}
               showRequests={visibility.allItems}
+              showAlerts={seesAlerts}
               showSort={visibility.orderDetails}
             />
 
@@ -551,14 +564,16 @@ function StatusTabs({
   params,
   counts,
   view,
+  spansStatuses,
 }: {
   params: Record<string, unknown>;
   view: StatusView;
+  /** Searching or filtering by alert: an "All" tab appears. */
+  spansStatuses: boolean;
   counts: { total: number; byStatus: Partial<Record<OrderStatus, number>> };
 }) {
   const selectedStatus = view === "ACTIVE" || view === "ALL" ? null : view;
   const isActivTab = view === "ACTIVE";
-  const searching = typeof params.q === "string" && params.q !== "";
   const activeCount = ACTIVE_STATUSES.reduce((sum, s) => sum + (counts.byStatus[s] ?? 0), 0);
   const pendingCount = counts.byStatus["PENDING"] ?? 0;
 
@@ -574,7 +589,7 @@ function StatusTabs({
         {/* Active tab — default view */}
         <li>
           <Link
-            href={statusHref(params, searching ? "ACTIVE" : null)}
+            href={statusHref(params, spansStatuses ? "ACTIVE" : null)}
             aria-current={isActivTab ? "true" : undefined}
             className={tabClass(isActivTab)}
           >
@@ -588,8 +603,8 @@ function StatusTabs({
           </Link>
         </li>
 
-        {/* Searching spans every status; this tab says so. */}
-        {searching ? (
+        {/* A search or alert filter spans every status; this tab says so. */}
+        {spansStatuses ? (
           <li>
             <Link
               href={statusHref(params, "ALL")}
@@ -761,6 +776,7 @@ function toTaskRow(task: WorkerTask, canChangeItemStatus: boolean, unreadByItem:
     updateCount: task.updateCount,
     hasOpenRequest: task.hasOpenRequest,
     hasWithdrawRequest: task.hasWithdrawRequest,
+    alert: task.alert,
     assignedAt: task.assignedAt,
     finishedAt: task.finishedAt,
     deadline: task.deadline,
