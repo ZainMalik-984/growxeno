@@ -34,7 +34,7 @@ vi.mock("@/lib/auth/authorize", () => ({
 }));
 
 const { openAlertWhere } = await import("@/lib/orders/alert-rules");
-const { listOrders } = await import("@/lib/orders/queries");
+const { listFlatOrderItems, listOrders } = await import("@/lib/orders/queries");
 const { fetchExportItems } = await import("@/app/(app)/orders/export-items-actions");
 
 beforeEach(() => {
@@ -43,26 +43,61 @@ beforeEach(() => {
 });
 
 describe("the open-alert filter", () => {
-  it("counts open alerts only, for one audience when picked", () => {
-    expect(openAlertWhere("any")).toEqual({ closedAt: null });
-    expect(openAlertWhere("internal")).toEqual({ closedAt: null, audience: "INTERNAL" });
-    expect(openAlertWhere("all")).toEqual({ closedAt: null, audience: "ALL" });
-    expect(openAlertWhere("danger")).toEqual({ closedAt: null, level: "DANGER" });
+  it("counts open alerts only, matching level and audience on the same alert when picked", () => {
+    expect(openAlertWhere({})).toEqual({ closedAt: null });
+    expect(openAlertWhere({ audience: "INTERNAL" })).toEqual({ closedAt: null, audience: "INTERNAL" });
+    expect(openAlertWhere({ level: "DANGER", audience: "ALL" })).toEqual({ closedAt: null, level: "DANGER", audience: "ALL" });
   });
 
   it("narrows the orders list", async () => {
-    await listOrders({ alert: "any" }, { mode: "ALL" });
+    await listOrders({ alert: {} }, { mode: "ALL" });
     expect(orderWhere).toHaveBeenCalledWith({ AND: [{ alerts: { some: { closedAt: null } } }] });
   });
 
   it("narrows the items export for the team", async () => {
-    await fetchExportItems({ alert: "internal" });
-    expect(itemWhere).toHaveBeenCalledWith({ AND: [{ order: { alerts: { some: { closedAt: null, audience: "INTERNAL" } } } }] });
+    await fetchExportItems({ alert: { level: "INFO" } });
+    expect(itemWhere).toHaveBeenCalledWith({ AND: [{ order: { alerts: { some: { closedAt: null, level: "INFO" } } } }] });
   });
 
   it("is ignored for an outsourced worker's account, so alerts can't be probed", async () => {
     outsourcedWorkerId = "w1";
-    await fetchExportItems({ alert: "internal" });
+    await fetchExportItems({ alert: {} });
     expect(itemWhere).toHaveBeenCalledWith({});
+  });
+});
+
+describe("the Orders filters on the items export", () => {
+  const id = "22222222-2222-4222-8222-222222222222";
+
+  it("narrows items by their own service and category, and by their order's source", async () => {
+    await fetchExportItems({ more: { categoryId: id, serviceId: id, source: "FIVERR" } });
+    expect(itemWhere).toHaveBeenCalledWith({ AND: [{ serviceId: id }, { categoryId: id }, { order: { source: "FIVERR" } }] });
+  });
+
+  it("drops a filter this actor may not use: the Fiverr account needs the order's parties", async () => {
+    await fetchExportItems({ more: { fiverrAccountId: id } });
+    expect(itemWhere).toHaveBeenCalledWith({});
+  });
+});
+
+describe("the Orders filters on the items list", () => {
+  it("matches employee, requests, nobody assigned and Fiverr account", async () => {
+    await listFlatOrderItems({ workerId: "w", screenshotRequests: true, assigned: "0", fiverrAccountId: "f" }, { mode: "ALL" });
+    expect(itemWhere).toHaveBeenCalledWith({
+      AND: [
+        { workerId: "w" },
+        { updates: { some: { isRequest: true, resolvedAt: null } } },
+        { workerId: null, outsourcedWorkerId: null },
+        { order: { fiverrAccountId: "f" } },
+      ],
+    });
+  });
+
+  it("takes the dates from the order, leaving closed orders out of overdue", async () => {
+    await listFlatOrderItems({ overdue: true, dueThisWeek: true }, { mode: "ALL" });
+    const range = { order: { deadline: expect.any(Object) } };
+    expect(itemWhere).toHaveBeenCalledWith({
+      AND: [range, { order: { status: { notIn: ["DELIVERED", "FINALIZED", "CANCELLED"] } } }, range],
+    });
   });
 });

@@ -5,7 +5,8 @@ import { z } from "zod";
 import { authorizeAction } from "@/lib/auth/authorize";
 import { resolveScope } from "@/lib/permissions/scope";
 import { orderVisibility, seesInternalAlerts } from "@/lib/orders/visibility";
-import { ALERT_FILTERS } from "@/lib/orders/alert-rules";
+import { ALERT_AUDIENCES, ALERT_LEVELS } from "@/lib/orders/alert-rules";
+import { allowedItemExtraFilters } from "@/lib/orders/item-filters";
 import { listFlatOrderItems } from "@/lib/orders/queries";
 import { ORDER_ITEM_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { completedOf, needOf, remainingOf } from "./item-columns";
@@ -35,7 +36,22 @@ const filtersSchema = z.object({
   outsourcedWorkerId: z.uuid().optional(),
   itemStatus: z.array(z.enum(["PENDING", "PROCESSING", "DONE", "REFILL", "CANCELLED"])).optional(),
   workerPay: z.enum(["paid", "unpaid"]).optional(),
-  alert: z.enum(ALERT_FILTERS).optional(),
+  /** Present when only items with an open alert are wanted. */
+  alert: z.object({ level: z.enum(ALERT_LEVELS).optional(), audience: z.enum(ALERT_AUDIENCES).optional() }).optional(),
+  /** The page's other filters, carried over from the Items view. */
+  more: z
+    .object({
+      source: z.enum(["FIVERR", "EXTERNAL"]).optional(),
+      fiverrAccountId: z.uuid().optional(),
+      workerId: z.uuid().optional(),
+      serviceId: z.uuid().optional(),
+      categoryId: z.uuid().optional(),
+      screenshotRequests: z.boolean().optional(),
+      assigned: z.enum(["0"]).optional(),
+      overdue: z.boolean().optional(),
+      dueThisWeek: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 export async function fetchExportItems(
@@ -64,6 +80,8 @@ export async function fetchExportItems(
 
   const result = await listFlatOrderItems(
     {
+      // As on the page: only what this actor may filter by.
+      ...allowedItemExtraFilters(filters.more ?? {}, visibility),
       search: filters.search,
       outsourcedWorkerId: filters.outsourcedWorkerId,
       itemStatus: filters.itemStatus?.length ? filters.itemStatus : undefined,

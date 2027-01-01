@@ -24,30 +24,17 @@ export function worstFirst<T extends { level: OrderAlertLevel }>(alerts: readonl
   return [...alerts].sort((a, b) => ALERT_LEVELS.indexOf(b.level) - ALERT_LEVELS.indexOf(a.level));
 }
 
-/** The list filter: orders with any open alert, or with one of that level or audience. */
-export const ALERT_FILTERS = ["any", "danger", "warning", "info", "internal", "all"] as const;
-export type AlertFilter = (typeof ALERT_FILTERS)[number];
-export const ALERT_FILTER_LABELS: Record<AlertFilter, string> = {
-  any: "Open alert",
-  danger: "Open: danger",
-  warning: "Open: warning",
-  info: "Open: info",
-  internal: "Open: internal only",
-  all: "Open: shown to workers",
-};
+export const ALERT_AUDIENCES = ["INTERNAL", "ALL"] as const satisfies readonly OrderAlertAudience[];
 
-const FILTER_MATCH: Record<AlertFilter, { audience?: OrderAlertAudience; level?: OrderAlertLevel }> = {
-  any: {},
-  danger: { level: "DANGER" },
-  warning: { level: "WARNING" },
-  info: { level: "INFO" },
-  internal: { audience: "INTERNAL" },
-  all: { audience: "ALL" },
-};
+/**
+ * The list filter, present only when switched on: what has an open alert,
+ * narrowed to a level and an audience when those are picked (2027-01-02).
+ */
+export type AlertFilter = { level?: OrderAlertLevel; audience?: OrderAlertAudience };
 
-/** The alerts that count for the filter: open ones only, never the history. */
-export function openAlertWhere(filter: AlertFilter): { closedAt: null; audience?: OrderAlertAudience; level?: OrderAlertLevel } {
-  return { closedAt: null, ...FILTER_MATCH[filter] };
+/** The alerts that count for the filter: open ones only, never the history. One alert has to match both choices. */
+export function openAlertWhere(filter: AlertFilter): { closedAt: null } & AlertFilter {
+  return { closedAt: null, level: filter.level, audience: filter.audience };
 }
 
 export type OrderAlertRow = {

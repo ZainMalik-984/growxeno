@@ -248,7 +248,8 @@ describe("Order filters on a phone", () => {
     render(<OrderFilterBar initialSearch="" {...pickers} fiverrAccounts={[{ id: "11111111-1111-4111-8111-111111111111", label: "Alina" }]} />);
     await user.click(screen.getByRole("button", { name: "Filter" }));
     const sheet = within(screen.getByRole("dialog", { hidden: true }));
-    await user.selectOptions(sheet.getByRole("combobox", { name: "Fiverr account", hidden: true }), "Alina");
+    await user.click(sheet.getByRole("button", { name: "Fiverr account: Any account", hidden: true }));
+    await user.click(sheet.getByRole("button", { name: "Alina", hidden: true }));
     expect(replace).toHaveBeenLastCalledWith("/orders?fiverrAccount=11111111-1111-4111-8111-111111111111", { scroll: false });
   });
 
@@ -257,7 +258,7 @@ describe("Order filters on a phone", () => {
     search = "";
     render(<OrderFilterBar initialSearch="" {...pickers} />);
     await user.click(screen.getByRole("button", { name: "Filter" }));
-    expect(within(screen.getByRole("dialog", { hidden: true })).queryByRole("combobox", { name: "Fiverr account", hidden: true })).toBeNull();
+    expect(within(screen.getByRole("dialog", { hidden: true })).queryByRole("button", { name: /^Fiverr account/, hidden: true })).toBeNull();
   });
 
   it("counts the active filters on the Filter button", () => {
@@ -297,9 +298,24 @@ describe("Order filters on a phone", () => {
     expect(replace.mock.calls).toEqual([["/orders", { scroll: false }]]);
   });
 
+  it("picks a category by its logo, named for screen readers", async () => {
+    const user = userEvent.setup();
+    search = "";
+    replace.mockClear();
+    render(<OrderFilterBar initialSearch="" {...pickers} categories={[{ id: "cat-1", label: "Youtube", imageUrl: null }]} />);
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    const tabs = within(screen.getByRole("group", { name: "Category" }));
+    expect(tabs.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    // The logo only: no name written on the tab.
+    expect(tabs.queryByText("Youtube")).not.toBeInTheDocument();
+    await user.click(tabs.getByRole("button", { name: "Youtube" }));
+    expect(replace).toHaveBeenLastCalledWith("/orders?category=cat-1", { scroll: false });
+  });
+
   it("keeps a search typed just before a filter was picked", async () => {
     search = "mode=items";
-    render(<OrderFilterBar initialSearch="" {...pickers} showPay inline />);
+    render(<OrderFilterBar initialSearch="" {...pickers} showPay />);
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     replace.mockClear();
     // Back to back, so a slow machine cannot let the search debounce run in between.
     fireEvent.change(screen.getAllByRole("searchbox")[0]!, { target: { value: "abc" } });
@@ -308,13 +324,38 @@ describe("Order filters on a phone", () => {
     expect(replace.mock.calls).toEqual([["/orders?mode=items&q=abc&pay=unpaid", { scroll: false }]]);
   });
 
-  it("puts the worker and pay filters beside the search on the Items tab", async () => {
+  const categories = [
+    { id: "cat-1", label: "Youtube", imageUrl: null },
+    { id: "cat-2", label: "Facebook", imageUrl: null },
+  ];
+  const services = [
+    { id: "s-1", label: "Watch Hours", group: "Youtube" },
+    { id: "s-2", label: "Page Likes", group: "Facebook" },
+  ];
+
+  it("offers no service filter until a category is picked", async () => {
     const user = userEvent.setup();
-    search = "mode=items";
-    render(<OrderFilterBar initialSearch="" {...pickers} showPay inline />);
-    expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Unpaid" }));
-    expect(replace).toHaveBeenLastCalledWith("/orders?mode=items&pay=unpaid", { scroll: false });
+    search = "";
+    render(<OrderFilterBar initialSearch="" {...pickers} categories={categories} services={services} />);
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.queryByRole("button", { name: /^Service:/ })).toBeNull();
+  });
+
+  it("lists the picked category's services, and drops the service with the category", async () => {
+    const user = userEvent.setup();
+    search = "category=cat-1";
+    render(<OrderFilterBar initialSearch="" {...pickers} categories={categories} services={services} />);
+    await user.click(screen.getByRole("button", { name: "Service: Any service" }));
+    const choices = within(screen.getByRole("dialog", { name: "Service" }));
+    expect(choices.getByRole("button", { name: "Any service" })).toHaveAttribute("aria-pressed", "true");
+    expect(choices.queryByRole("button", { name: "Page Likes" })).toBeNull();
+    await user.click(choices.getByRole("button", { name: "Watch Hours" }));
+    expect(screen.queryByRole("dialog", { name: "Service" })).toBeNull();
+    expect(replace).toHaveBeenLastCalledWith("/orders?category=cat-1&service=s-1", { scroll: false });
+
+    search = "category=cat-1&service=s-1";
+    await user.click(within(screen.getByRole("group", { name: "Category" })).getByRole("button", { name: "Facebook" }));
+    expect(replace).toHaveBeenLastCalledWith("/orders?category=cat-2", { scroll: false });
   });
 
   it("shows a dashboard date filter as a pill that removes it", async () => {

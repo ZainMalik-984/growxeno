@@ -5,6 +5,7 @@ import type { OrderAlertAudience, OrderAlertLevel, OrderItemStatus, OrderSource,
 import { prisma } from "@/lib/db/prisma";
 import { platformOf } from "@/lib/services/link-field";
 import { categoryImageUrl } from "@/lib/categories/images";
+import type { ItemExtraFilters } from "./item-filters";
 import { serviceLabel } from "@/lib/services/label";
 import type { ServiceMetricType } from "@/lib/services/metric-type";
 import { openAlertWhere, type AlertFilter, type OrderAlertRow, type OrderAlertViewer } from "./alert-rules";
@@ -762,7 +763,7 @@ export type BoardItemRow = {
  */
 export const BOARD_ITEM_LIMIT = 300;
 
-export type FlatOrderItemFilters = {
+export type FlatOrderItemFilters = ItemExtraFilters & {
   search?: string;
   /** Items with a worker and pay set, by whether it is marked as paid; unpaid leaves out cancelled ones. */
   workerPay?: "paid" | "unpaid";
@@ -815,6 +816,21 @@ export async function listFlatOrderItems(
   const and: Prisma.OrderItemWhereInput[] = [];
   if (filters.outsourcedWorkerId) and.push({ outsourcedWorkerId: filters.outsourcedWorkerId });
   if (filters.alert) and.push({ order: { alerts: { some: openAlertWhere(filters.alert) } } });
+  if (filters.serviceId) and.push({ serviceId: filters.serviceId });
+  if (filters.categoryId) and.push({ categoryId: filters.categoryId });
+  if (filters.workerId) and.push({ workerId: filters.workerId });
+  if (filters.screenshotRequests) and.push({ updates: { some: { isRequest: true, resolvedAt: null } } });
+  if (filters.assigned === "0") and.push({ workerId: null, outsourcedWorkerId: null });
+  if (filters.source) and.push({ order: { source: filters.source } });
+  if (filters.fiverrAccountId) and.push({ order: { fiverrAccountId: filters.fiverrAccountId } });
+  // As in the orders list: a worker's deadlines are their items', everyone else's the order's.
+  const dueWithin = (range: Prisma.DateTimeNullableFilter): Prisma.OrderItemWhereInput =>
+    scope.mode === "ASSIGNED" ? { deadline: range } : { order: { deadline: range } };
+  if (filters.overdue) and.push(dueWithin({ lt: new Date() }), { order: { status: { notIn: DONE_STATUSES } } });
+  if (filters.dueThisWeek) {
+    const { start, end } = thisWeekRangePkt();
+    and.push(dueWithin({ gte: start, lt: end }));
+  }
   if (filters.itemStatus) {
     and.push({ status: Array.isArray(filters.itemStatus) ? { in: filters.itemStatus } : filters.itemStatus });
   }

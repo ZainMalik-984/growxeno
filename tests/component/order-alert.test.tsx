@@ -7,10 +7,11 @@ import type { OrderAlertRow } from "@/lib/orders/alert-rules";
 const raise = vi.fn<(input: unknown) => Promise<{ ok: true; message: string } | { ok: false; error: string }>>(async () => ({ ok: true, message: "Alert added." }));
 const resolve = vi.fn<(input: unknown) => Promise<{ ok: true; message: string }>>(async () => ({ ok: true, message: "Alert resolved." }));
 const replace = vi.fn();
+let search = "";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace }),
   usePathname: () => "/orders",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(search),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/lib/orders/actions", () => ({
@@ -128,17 +129,34 @@ describe("the banner", () => {
 
 describe("the list filter", () => {
   const pickers = { initialSearch: "", workers: [], outsourcedWorkers: [], services: [], categories: [] };
+  // The desktop row comes after the phone's filter sheet, which has its own copy.
+  const desktop = (name: string) => screen.getAllByRole("switch", { name }).at(-1)!;
 
-  it("is offered to the team only, and puts the choice in the address", async () => {
+  it("offers the switch to the team only, with nothing else until it is on", async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<OrderFilterBar {...pickers} inline />);
-    expect(screen.queryByRole("combobox", { name: "Alert" })).not.toBeInTheDocument();
+    search = "";
+    const { unmount } = render(<OrderFilterBar {...pickers} />);
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     unmount();
 
-    render(<OrderFilterBar {...pickers} inline showAlerts />);
-    // The desktop row's select; the phone's filter sheet has its own.
-    await user.selectOptions(screen.getAllByRole("combobox", { name: "Alert" })[0]!, "Open: shown to workers");
-    expect(replace).toHaveBeenLastCalledWith("/orders?alert=all", { scroll: false });
+    render(<OrderFilterBar {...pickers} showAlerts />);
+    await user.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.queryByRole("group", { name: "Alert filters" })).not.toBeInTheDocument();
+    await user.click(desktop("Open alerts only"));
+    expect(replace).toHaveBeenLastCalledWith("/orders?alert=1", { scroll: false });
+  });
+
+  it("shows level and audience below once on, and clears them when switched off", async () => {
+    const user = userEvent.setup();
+    search = "alert=1&alertAudience=ALL";
+    render(<OrderFilterBar {...pickers} showAlerts />);
+    const below = within(screen.getAllByRole("group", { name: "Alert filters" }).at(-1)!);
+    expect(below.getByRole("button", { name: "Workers too" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(below.getByRole("button", { name: "Danger" }));
+    expect(replace).toHaveBeenLastCalledWith("/orders?alert=1&alertAudience=ALL&alertLevel=DANGER", { scroll: false });
+
+    await user.click(desktop("Open alerts only"));
+    expect(replace).toHaveBeenLastCalledWith("/orders", { scroll: false });
   });
 });
 
