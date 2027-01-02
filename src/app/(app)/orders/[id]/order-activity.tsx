@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Ban,
   Camera,
+  CircleCheck,
   CircleDot,
   MessageSquareText,
   PackagePlus,
@@ -11,6 +12,7 @@ import {
   Repeat2,
   Sparkles,
   StickyNote,
+  TriangleAlert,
   UserPlus,
   Workflow,
   type LucideIcon,
@@ -47,6 +49,8 @@ const KIND: Record<ActivityKind, { icon: LucideIcon; tone: string }> = {
   screenshots: { icon: Camera, tone: "bg-amber-50 text-amber-600 ring-amber-200" },
   withdraw: { icon: Ban, tone: "bg-red-50 text-red-600 ring-red-200" },
   note: { icon: StickyNote, tone: "bg-zinc-100 text-zinc-600 ring-zinc-200" },
+  alert: { icon: TriangleAlert, tone: "bg-amber-50 text-amber-600 ring-amber-200" },
+  "alert-resolved": { icon: CircleCheck, tone: "bg-emerald-50 text-emerald-600 ring-emerald-200" },
   other: { icon: CircleDot, tone: "bg-zinc-100 text-zinc-500 ring-zinc-200" },
 };
 
@@ -172,7 +176,7 @@ function Detail({ parts }: { parts: ActivityParts }) {
       </span>
     );
   }
-  return <span className="rounded-[6px] bg-zinc-100 px-1.5 py-px text-xs text-zinc-700">{d.text}</span>;
+  return <span className="min-w-0 break-words rounded-[6px] bg-zinc-100 px-1.5 py-px text-xs text-zinc-700">{d.text}</span>;
 }
 
 function Status({ label, muted = false }: { label: string; muted?: boolean }) {

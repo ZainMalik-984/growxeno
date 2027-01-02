@@ -17,7 +17,8 @@ import { listAssignableExpenseCategories, listExpensesForOrder, getOrderFinancia
 import { listAssignableFiverrAccounts } from "@/lib/fiverr-accounts/queries";
 import { formatCurrencyBreakdown } from "@/lib/finance/money";
 import { isAssignedToIdentity } from "@/lib/orders/assignment";
-import { getOrderDetail, listAssignableWorkers } from "@/lib/orders/queries";
+import { canManageOrderAlerts } from "@/lib/orders/alert-rules";
+import { getOrderDetail, listAssignableWorkers, listOrderAlertViewers } from "@/lib/orders/queries";
 import { CALCULATED_ORDER_STATUSES, CLOSED_ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/lib/orders/state-machine";
 import { listAssignableOutsourcedWorkers } from "@/lib/outsourced-workers/queries";
 import { getWorkloads } from "@/lib/outsourced-workers/workload-queries";
@@ -25,9 +26,11 @@ import { EMPTY_WORKLOAD } from "@/lib/outsourced-workers/workload";
 import { listServicesForOrderPicker } from "@/lib/services/queries";
 import { refreshDueItemStats } from "@/lib/youtube/stats-service";
 import { ExpenseForm } from "../../finance/expenses/expense-form";
-import { canChangeWholeOrderStatus, orderVisibility, redactOrderDetail } from "@/lib/orders/visibility";
+import { canChangeWholeOrderStatus, orderVisibility, redactOrderDetail, seesInternalAlerts } from "@/lib/orders/visibility";
 import { AcceptItemsButton } from "../accept-items-button";
 import { OrderActivityFeed } from "./order-activity";
+import { OrderAlertBanner } from "./order-alert-banner";
+import { OrderAlertButton } from "./order-alert-button";
 import { OrderItemsPanel } from "./order-items-panel";
 import { OrderNotesButton } from "./order-notes-button";
 import { HeaderDue } from "./header-due";
@@ -68,11 +71,12 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
   const canViewFinancials = actor.permissions.has("finance.revenue.view") || actor.permissions.has("finance.profit.view");
   const canViewExpenses = actor.permissions.has("finance.expenses.view");
   const canCreateExpense = actor.permissions.has("finance.expenses.create");
+  const canManageAlerts = canManageOrderAlerts((key) => actor.permissions.has(key), actor.outsourcedWorkerId);
 
   // One round of requests, not two: the pickers/financials only need the id and
   // permissions, so they load alongside the order (each ~200ms trip to the
   // database region adds up). Nothing is rendered before the checks below.
-  const [rawOrder, fiverrAccounts, services, outsourcedWorkerRows, financials, expenses, expenseCategories, expenseUsers, workloads, unreadByItem] = await Promise.all([
+  const [rawOrder, fiverrAccounts, services, outsourcedWorkerRows, financials, expenses, expenseCategories, expenseUsers, workloads, unreadByItem, alertViewers] = await Promise.all([
     getOrderDetail(id),
     canEdit ? listAssignableFiverrAccounts() : Promise.resolve([]),
     needsItemPickers ? listServicesForOrderPicker() : Promise.resolve([]),
@@ -88,6 +92,8 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
     canAssign ? getWorkloads() : Promise.resolve(new Map()),
     // Unread update badges, alongside the rest (2026-11-16).
     unreadUpdatesByItem(actor.user.id),
+    // Who would read an alert for all, named in the alert form.
+    canManageAlerts ? listOrderAlertViewers(id) : Promise.resolve([]),
   ]);
   const outsourcedWorkers = outsourcedWorkerRows.map((worker) => ({ ...worker, workload: workloads.get(worker.id) ?? EMPTY_WORKLOAD }));
   if (!rawOrder) notFound();
@@ -111,7 +117,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
   // here, on the server, so they never reach the browser. See src/lib/orders/visibility.ts.
   const visibility = orderVisibility((key) => actor.permissions.has(key));
   const order = redactOrderDetail(rawOrder, identity, visibility);
-
+  const internalAlerts = seesInternalAlerts(visibility, identity);
 
   const isOpenOrder = !CLOSED_ORDER_STATUSES.includes(order.status);
   // The signed-in worker's own items waiting to be accepted (2026-11-03): shown
@@ -133,6 +139,15 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
   return (
     <>
       <Breadcrumbs items={[{ label: "Operations" }, { label: "Orders", href: "/orders" }, { label: title }]} />
+
+      {/* Above everything else, so nobody works the order without reading it. */}
+      <OrderAlertBanner
+        orderId={order.id}
+        alerts={order.alerts.filter((alert) => alert.closedAt === null)}
+        canManage={canManageAlerts}
+        showAudience={internalAlerts}
+        viewers={alertViewers}
+      />
 
       {/* ── Header: who, how much and by when on the left, actions on the right ── */}
       <header className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -164,6 +179,9 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
           {/* Internal notes are the team's (2026-11-12 access review). */}
           {canEdit ? (
             <OrderEditButton variant="icon" order={order} fiverrAccounts={fiverrAccounts} canCreateCustomer={actor.permissions.has("customers.create")} />
+          ) : null}
+          {internalAlerts && (canManageAlerts || order.alerts.length > 0) ? (
+            <OrderAlertButton orderId={order.id} alerts={order.alerts} canManage={canManageAlerts} viewers={alertViewers} />
           ) : null}
           {visibility.orderDetails ? <OrderNotesButton orderId={order.id} notes={order.internalNotes} canComment={canComment} /> : null}
           {canChangeOrderStatus ? <OrderStatusActions orderId={order.id} status={order.status} /> : null}

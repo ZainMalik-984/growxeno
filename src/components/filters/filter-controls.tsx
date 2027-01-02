@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { ActionMenu } from "@/components/ui/action-menu";
 import { cn } from "@/lib/utils";
@@ -66,35 +65,5 @@ export function FilterPill({
         ...options.map(([key, label]) => ({ label, checked: value === key, onSelect: () => onChange(key) })),
       ]}
     />
-  );
-}
-
-export function Picker({
-  label,
-  value,
-  onChange,
-  children,
-  show = true,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-  /** False when the actor may not see this list (it is not loaded at all). */
-  show?: boolean;
-}) {
-  if (!show) return null;
-  return (
-    <label className="block min-w-0 space-y-1.5">
-      <span className="block text-[13px] font-medium text-zinc-800">{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(CONTROL, "w-full", value && "border-indigo-300 bg-indigo-50/40")}
-      >
-        <option value="">Any</option>
-        {children}
-      </select>
-    </label>
   );
 }

@@ -1,3 +1,4 @@
+import { alertsForViewer } from "./alert-rules";
 import { isAssignedToIdentity, type AssignmentIdentity } from "./assignment";
 import { deriveOrderStatus } from "./state-machine";
 import type { OrderDetail, OrderListItemRow } from "./queries";
@@ -63,6 +64,15 @@ export function orderVisibility(has: (permission: string) => boolean): OrderVisi
   };
 }
 
+/**
+ * Internal for order alerts: sees the order's own details AND is not linked to
+ * an outsourced worker, so "internal only" holds whatever that account was
+ * granted.
+ */
+export function seesInternalAlerts(visibility: Pick<OrderVisibility, "orderDetails">, identity: AssignmentIdentity): boolean {
+  return visibility.orderDetails && !identity.outsourcedWorkerId;
+}
+
 /** A copy of the order containing only what this actor may see. */
 export function redactOrderDetail(order: OrderDetail, identity: AssignmentIdentity, visibility: OrderVisibility): OrderDetail {
   const items = (
@@ -83,9 +93,18 @@ export function redactOrderDetail(order: OrderDetail, identity: AssignmentIdenti
   }));
 
   const hideDetails = !visibility.orderDetails;
+  const internal = seesInternalAlerts(visibility, identity);
+  const hasActiveTask = order.items.some(
+    (item) =>
+      item.status !== "CANCELLED" &&
+      isAssignedToIdentity({ workerId: item.worker?.id ?? null, outsourcedWorkerId: item.outsourcedWorker?.id ?? null }, identity),
+  );
   return {
     ...order,
     items,
+    alerts: alertsForViewer(order.alerts, { internal, hasActiveTask }),
+    // Alert lines quote the alert, which may be internal.
+    activity: internal ? order.activity : order.activity.filter((entry) => !entry.action.startsWith("order.alert_")),
     ...(hideDetails
       ? {
           source: null,

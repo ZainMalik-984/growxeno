@@ -152,11 +152,11 @@ export async function getServiceDetail(serviceId: string): Promise<ServiceDetail
 
 /** All active services, for pickers. */
 export async function listAssignableServices(): Promise<
-  Array<{ id: string; name: string; categoryName: string }>
+  Array<{ id: string; name: string; categoryName: string; metricType: ServiceMetricType | null }>
 > {
   const services = await prisma.service.findMany({
     where: { isActive: true },
-    select: { id: true, name: true, category: { select: { name: true } } },
+    select: { id: true, name: true, metricType: true, category: { select: { name: true } } },
     orderBy: [{ category: { name: "asc" } }, { name: "asc" }],
   });
 
@@ -164,6 +164,7 @@ export async function listAssignableServices(): Promise<
     id: service.id,
     name: service.name,
     categoryName: service.category.name,
+    metricType: service.metricType,
   }));
 }
 

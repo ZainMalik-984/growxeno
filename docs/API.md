@@ -132,6 +132,8 @@ removed entirely along with `src/lib/buyers/*`, post-Phase-10 (2026-09-28, owner
 | `rejectTaskAction` | `orders.change_status`, then only the item's assigned worker, and only before accepting: unassigns the task (no worker, no cost), notifies the team with the optional reason (2026-11-12) |
 | `reassignRemainderAction` | `orders.assign` and `orders.create` — a worker said they can't continue (open "WITHDRAW" request): in one transaction marks their item completed with its target cut to what was delivered (cancelled if nothing was), paid for that part, creates a new item with the same service, link, links and deadline starting where the old one stopped, assigns it to another active worker, closes the request and notifies everyone on the order; then emails / prepares WhatsApp for the new worker (2026-11-11) |
 | `addOrderNoteAction` | `orders.comment` |
+| `raiseOrderAlertAction` | `orders.comment` **and** `orders.view.all`, and never an outsourced worker's account — adds an order alert (`audience`: `INTERNAL` or `ALL`; `level`: `INFO`, `WARNING` or `DANGER`), or with `replacesAlertId` saves a new version of that one |
+| `resolveOrderAlertAction` | as above — closes an open alert, with an optional note |
 | `deleteOrderAction` | `orders.delete` — permanently deletes the order. Audited |
 
 ### Fiverr accounts and gigs — `src/lib/fiverr-accounts/actions.ts`

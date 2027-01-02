@@ -30,7 +30,10 @@ import { UnreadBadge } from "@/components/orders/unread-badge";
 import { DeadlineCountdown, formatDeadlineDate, useNowMinute } from "@/components/ui/deadline";
 import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import { StatusBadge, type StatusTone } from "@/components/ui/status-dot";
+import type { OrderAlertLevel } from "@/generated/prisma/client";
 import { changeOrderItemStatusAction } from "@/lib/orders/actions";
+import { ALERT_LEVEL_LABELS } from "@/lib/orders/alert-rules";
+import { ALERT_TONE } from "@/lib/orders/alert-tone";
 import { formatDuration } from "@/lib/time/countdown";
 import { cn } from "@/lib/utils";
 import { refreshOrderItemStatsAction } from "@/lib/youtube/actions";
@@ -97,6 +100,8 @@ export type WorkerTaskRow = {
   hasOpenRequest: boolean;
   /** The worker said they can't continue; the team hasn't reassigned it yet. */
   hasWithdrawRequest: boolean;
+  /** The team's open alert for everyone on the order (2026-12-31); null on a cancelled task. */
+  alert?: { level: OrderAlertLevel; body: string; createdAt: Date } | null;
   assignedAt: Date | null;
   finishedAt: Date | null;
   deadline: Date | null;
@@ -424,6 +429,7 @@ function TaskRow({ task, actions, busy, teamCount = null }: { task: WorkerTaskRo
           {teamCount ? <TeamChip count={teamCount} onClick={() => actions.team(task)} /> : null}
         </div>
         {task.canAccept ? <AcceptOffer task={task} actions={actions} busy={busy} className="mt-2.5 md:hidden" /> : null}
+        <AlertLine task={task} />
         <Flags task={task} />
         {teamCount ? <TeamChip count={teamCount} onClick={() => actions.team(task)} className="mt-1.5 hidden md:inline-flex" /> : null}
       </div>
@@ -559,6 +565,36 @@ function DeliveredText({ task, className }: { task: WorkerTaskRow; className?: s
 }
 
 /** Waiting on the team: a screenshot request or a can't-continue. */
+/** The order's alert on a task's row, cut to two lines; the popups show all of it. */
+function AlertLine({ task }: { task: WorkerTaskRow }) {
+  if (!task.alert) return null;
+  const tone = ALERT_TONE[task.alert.level];
+  const Icon = tone.icon;
+  return (
+    <p className={cn("mt-1.5 flex items-start gap-1.5 rounded-[8px] px-2 py-1 text-xs font-medium ring-1 ring-inset", tone.box, tone.text, tone.ring)}>
+      <Icon aria-hidden="true" className={cn("mt-px size-3.5 shrink-0", tone.mark)} />
+      <span className="sr-only">{ALERT_LEVEL_LABELS[task.alert.level]}: </span>
+      <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{task.alert.body}</span>
+    </p>
+  );
+}
+
+function TaskAlert({ task }: { task: WorkerTaskRow }) {
+  if (!task.alert) return null;
+  const tone = ALERT_TONE[task.alert.level];
+  const Icon = tone.icon;
+  return (
+    <section aria-label="Order alert" className={cn("flex items-start gap-2.5 rounded-[10px] border px-3 py-2.5", tone.box)}>
+      <Icon aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", tone.mark)} />
+      <div className="min-w-0">
+        <p className={cn("text-[13px] font-semibold", tone.text)}>{ALERT_LEVEL_LABELS[task.alert.level]}</p>
+        <p className={cn("mt-0.5 whitespace-pre-wrap text-[13px] [overflow-wrap:anywhere]", tone.text)}>{task.alert.body}</p>
+        <p className={cn("mt-1 text-xs", tone.muted)}>{formatDeadlineDate(task.alert.createdAt)}</p>
+      </div>
+    </section>
+  );
+}
+
 function Flags({ task }: { task: WorkerTaskRow }) {
   if (!task.hasOpenRequest && !task.hasWithdrawRequest) return null;
   return (
@@ -859,6 +895,7 @@ function TaskSummary({ task, onClose, onShowAll }: { task: WorkerTaskRow; onClos
       <PopupHeader task={task} kicker={`New task · Order #${task.orderNumber}`} onClose={onClose} />
 
       <div className="space-y-4 px-5 py-5 text-[13px] sm:px-6">
+        <TaskAlert task={task} />
         <LinkLine task={task} />
         {task.metricLabel && task.required !== null && task.targetCount !== null ? (
           <dl className="grid grid-cols-3 gap-2 rounded-[10px] bg-zinc-50 p-3.5 ring-1 ring-inset ring-zinc-200/70">
@@ -927,6 +964,7 @@ function TaskDetails({
 
       {/* Compact (owner request, 2026-11-15): figures without captions, one line for given and deadline. */}
       <div className="max-h-[65vh] space-y-4 overflow-y-auto px-5 py-4 text-[13px] sm:px-6">
+        <TaskAlert task={task} />
         <LinkLine task={task} />
 
         {task.progressPercent !== null ? <Figures items={progressFigures(task)} /> : null}

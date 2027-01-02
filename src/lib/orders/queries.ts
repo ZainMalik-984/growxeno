@@ -1,12 +1,14 @@
 import "server-only";
 
 import { effectiveTrackedStats, type StatKey } from "@/lib/services/tracked-stats";
-import type { OrderItemStatus, OrderSource, OrderStatus, Prisma } from "@/generated/prisma/client";
+import type { OrderAlertAudience, OrderAlertLevel, OrderItemStatus, OrderSource, OrderStatus, Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { platformOf } from "@/lib/services/link-field";
 import { categoryImageUrl } from "@/lib/categories/images";
+import type { ItemExtraFilters } from "./item-filters";
 import { serviceLabel } from "@/lib/services/label";
 import type { ServiceMetricType } from "@/lib/services/metric-type";
+import { openAlertWhere, type AlertFilter, type OrderAlertRow, type OrderAlertViewer } from "./alert-rules";
 import { assignedItemWhere, type AssignmentIdentity } from "./assignment";
 import { thisWeekRangePkt, todayRangePkt } from "./date-ranges";
 
@@ -47,6 +49,8 @@ export type OrderListFilters = {
   dueThisWeek?: boolean;
   /** Orders with a screenshot request waiting for the team (2026-11-11). */
   screenshotRequests?: boolean;
+  /** Orders with an open alert (2027-01-02); the caller allows it for the team only. */
+  alert?: AlertFilter;
   amountMin?: string;
   amountMax?: string;
   /**
@@ -115,6 +119,8 @@ export type OrderListRow = {
   currency: string;
   itemCount: number;
   items: OrderListItemRow[];
+  /** Open alerts, for the list's marker; shown to the team only (order-table-rows.ts). */
+  openAlerts: Array<{ audience: OrderAlertAudience; level: OrderAlertLevel; body: string }>;
   createdAt: Date;
 };
 
@@ -160,6 +166,7 @@ function buildOrderListWhere(
   if (filters.source) and.push({ source: filters.source });
   if (filters.fiverrAccountId) and.push({ fiverrAccountId: filters.fiverrAccountId });
   if (filters.customerId) and.push({ customerId: filters.customerId });
+  if (filters.alert) and.push({ alerts: { some: openAlertWhere(filters.alert) } });
 
   if (filters.assigned === "0") {
     and.push({ items: { none: { OR: [{ workerId: { not: null } }, { outsourcedWorkerId: { not: null } }] } } });
@@ -268,6 +275,7 @@ export async function listOrders(
         fiverrAccount: { select: { name: true } },
         customer: { select: { name: true, email: true, phone: true, whatsappNumber: true } },
         _count: { select: { items: true } },
+        alerts: { where: { closedAt: null }, select: { audience: true, level: true, body: true }, orderBy: { createdAt: "desc" } },
       },
       orderBy: [
         ...(filters.sort === "deadline" || filters.sort === "-deadline"
@@ -362,6 +370,7 @@ export async function listOrders(
       currency: order.currency,
       itemCount: order._count.items,
       items: itemsByOrderId.get(order.id) ?? [],
+      openAlerts: order.alerts,
       createdAt: order.createdAt,
     })),
     total,
@@ -452,6 +461,8 @@ export type OrderActivityRow = {
 };
 
 export type OrderDetail = {
+  /** Newest first, closed ones included (alert-rules.ts decides who gets what). */
+  alerts: OrderAlertRow[];
   id: string;
   orderNumber: number;
   status: OrderStatus;
@@ -628,6 +639,21 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
         select: { id: true, body: true, createdAt: true, author: { select: { id: true, fullName: true } } },
         orderBy: { createdAt: "desc" },
       },
+      alerts: {
+        select: {
+          id: true,
+          audience: true,
+          level: true,
+          body: true,
+          createdByLabel: true,
+          createdAt: true,
+          closedAt: true,
+          closeReason: true,
+          closedByLabel: true,
+          resolutionNote: true,
+        },
+        orderBy: { createdAt: "desc" },
+      },
       activity: {
         select: { id: true, action: true, summary: true, actorLabel: true, createdAt: true },
         orderBy: { createdAt: "desc" },
@@ -658,8 +684,23 @@ export async function getOrderDetail(orderId: string): Promise<OrderDetail | nul
     updatedAt: order.updatedAt,
     items: order.items.map((item) => toOrderItemRow(item, item.statSnapshots)),
     internalNotes: order.internalNotes,
+    alerts: order.alerts,
     activity: order.activity,
   };
+}
+
+/** The outsourced workers who would see an alert for all on this order. */
+export async function listOrderAlertViewers(orderId: string): Promise<OrderAlertViewer[]> {
+  const workers = await prisma.outsourcedWorker.findMany({
+    where: { orderItems: { some: { orderId, status: { not: "CANCELLED" } } } },
+    select: { id: true, name: true, user: { select: { isActive: true, invitePending: true } } },
+    orderBy: { name: "asc" },
+  });
+  return workers.map((worker) => ({
+    id: worker.id,
+    name: worker.name,
+    canSignIn: Boolean(worker.user?.isActive && !worker.user.invitePending),
+  }));
 }
 
 /** Small aggregate counts for the dashboard (specification Section 37: counts, not row fetches). */
@@ -722,12 +763,14 @@ export type BoardItemRow = {
  */
 export const BOARD_ITEM_LIMIT = 300;
 
-export type FlatOrderItemFilters = {
+export type FlatOrderItemFilters = ItemExtraFilters & {
   search?: string;
   /** Items with a worker and pay set, by whether it is marked as paid; unpaid leaves out cancelled ones. */
   workerPay?: "paid" | "unpaid";
   outsourcedWorkerId?: string;
   itemStatus?: OrderItemStatus | OrderItemStatus[];
+  /** Items of orders with an open alert; the caller allows it for the team only. */
+  alert?: AlertFilter;
   page?: number;
   pageSize?: number;
   /** Show every page up to `page`, not only that one (owner request, 2026-12-25). */
@@ -772,6 +815,22 @@ export async function listFlatOrderItems(
 ): Promise<FlatOrderItemResult> {
   const and: Prisma.OrderItemWhereInput[] = [];
   if (filters.outsourcedWorkerId) and.push({ outsourcedWorkerId: filters.outsourcedWorkerId });
+  if (filters.alert) and.push({ order: { alerts: { some: openAlertWhere(filters.alert) } } });
+  if (filters.serviceId) and.push({ serviceId: filters.serviceId });
+  if (filters.categoryId) and.push({ categoryId: filters.categoryId });
+  if (filters.workerId) and.push({ workerId: filters.workerId });
+  if (filters.screenshotRequests) and.push({ updates: { some: { isRequest: true, resolvedAt: null } } });
+  if (filters.assigned === "0") and.push({ workerId: null, outsourcedWorkerId: null });
+  if (filters.source) and.push({ order: { source: filters.source } });
+  if (filters.fiverrAccountId) and.push({ order: { fiverrAccountId: filters.fiverrAccountId } });
+  // As in the orders list: a worker's deadlines are their items', everyone else's the order's.
+  const dueWithin = (range: Prisma.DateTimeNullableFilter): Prisma.OrderItemWhereInput =>
+    scope.mode === "ASSIGNED" ? { deadline: range } : { order: { deadline: range } };
+  if (filters.overdue) and.push(dueWithin({ lt: new Date() }), { order: { status: { notIn: DONE_STATUSES } } });
+  if (filters.dueThisWeek) {
+    const { start, end } = thisWeekRangePkt();
+    and.push(dueWithin({ gte: start, lt: end }));
+  }
   if (filters.itemStatus) {
     and.push({ status: Array.isArray(filters.itemStatus) ? { in: filters.itemStatus } : filters.itemStatus });
   }

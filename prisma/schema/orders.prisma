@@ -221,6 +221,7 @@ model Order {
   internalNotes OrderNote[]
   expenses      Expense[]
   activity      OrderActivity[]
+  alerts        OrderAlert[]
 
   @@index([status])
   @@index([deadline])
@@ -524,6 +525,66 @@ model OrderNote {
 
   @@index([orderId])
   @@map("order_notes")
+}
+
+/// Who an order alert is shown to (owner request, 2026-12-31).
+enum OrderAlertAudience {
+  /// The team only.
+  INTERNAL
+  /// The team and the outsourced workers with a task on the order.
+  ALL
+
+  @@map("order_alert_audience")
+}
+
+/// How urgent an order alert is (owner request, 2027-01-02).
+enum OrderAlertLevel {
+  INFO
+  WARNING
+  DANGER
+
+  @@map("order_alert_level")
+}
+
+enum OrderAlertCloseReason {
+  RESOLVED
+  /// A newer version was saved with Update.
+  REPLACED
+
+  @@map("order_alert_close_reason")
+}
+
+/// Something on the order that needs attention, shown at the top of it until
+/// resolved (owner request, 2026-12-31). Rows are never edited or deleted: an
+/// update closes the old one and adds a new one, so the history is complete.
+/// At most one open alert per audience, so an internal note never replaces what
+/// workers are reading. See docs/ORDERS.md.
+model OrderAlert {
+  id      String @id @default(uuid()) @db.Uuid
+  orderId String @map("order_id") @db.Uuid
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  /// Equals orderId while open, null once closed. Only there so the database can refuse a second open alert.
+  openOrderId String? @map("open_order_id") @db.Uuid
+
+  /// No default: every write has to choose.
+  audience OrderAlertAudience
+  level    OrderAlertLevel    @default(WARNING)
+  body     String             @db.VarChar(500)
+
+  /// Plain id + name, no relation, so history outlives an account.
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdByLabel String   @map("created_by_label") @db.VarChar(200)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  closedAt       DateTime?              @map("closed_at") @db.Timestamptz(6)
+  closeReason    OrderAlertCloseReason? @map("close_reason")
+  closedById     String?                @map("closed_by_id") @db.Uuid
+  closedByLabel  String?                @map("closed_by_label") @db.VarChar(200)
+  resolutionNote String?                @map("resolution_note") @db.VarChar(300)
+
+  @@unique([openOrderId, audience])
+  @@index([orderId, createdAt])
+  @@map("order_alerts")
 }
 
 /// The operational feed on an order (specification Section 64) — distinct

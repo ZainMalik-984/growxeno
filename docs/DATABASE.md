@@ -372,6 +372,26 @@ Internal notes (specification Section 62) — distinct from `order_activity`.
 Index on `order_id`. **Deletion:** none built (no note-delete action) — a note is part of an order's
 record once written.
 
+### `order_alerts` (2026-12-31)
+
+Something on an order that needs attention (`docs/ORDERS.md` §19).
+
+| Field | Notes |
+| --- | --- |
+| `id` | uuid PK |
+| `order_id` | FK → orders, `ON DELETE CASCADE` |
+| `open_order_id` | uuid, nullable — equals `order_id` while open, null once closed |
+| `audience` | `INTERNAL` or `ALL`, no default |
+| `level` | `INFO`, `WARNING` (default) or `DANGER`, added 2027-01-02 |
+| `body` | varchar(500), not blank (`CHECK`) |
+| `created_by_id`, `created_by_label`, `created_at` | snapshot, no user relation, so history outlives an account |
+| `closed_at`, `close_reason`, `closed_by_id`, `closed_by_label` | `close_reason` is `RESOLVED` or `REPLACED` |
+| `resolution_note` | varchar(300), nullable |
+
+Unique on `(open_order_id, audience)`: one open alert per order and audience. A `CHECK` keeps each row
+either open or closed, never half of each. Index on `(order_id, created_at)`. RLS enabled.
+**Deletion:** only with the order.
+
 ### `order_activity` (Phase 4)
 
 The operational feed on an order (specification Section 64) — distinct from `audit_logs` (the

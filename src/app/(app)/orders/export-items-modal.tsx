@@ -6,10 +6,12 @@ import { Modal, SHEET_CLASS } from "@/components/ui/modal";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { OrderItemStatus } from "@/generated/prisma/client";
+import type { AlertFilter } from "@/lib/orders/alert-rules";
+import { ITEM_EXTRA_FILTER_LABELS, type ItemExtraFilters } from "@/lib/orders/item-filters";
 import { ColumnPicker, useDraftColumnSettings } from "./column-picker";
 import { fetchExportItems, type ExportItemRow } from "./export-items-actions";
 import { DEFAULT_ITEM_COLS, ITEM_COLS, ITEM_COLS_STORAGE_KEY, type ItemColKey } from "./item-columns";
-import { Segmented } from "./order-filter-bar";
+import { AlertFilterOptions, AlertSwitch, Segmented } from "./order-filter-bar";
 
 const ALL_STATUSES = ["PENDING", "PROCESSING", "REFILL", "DONE", "CANCELLED"] as const;
 const ACTIVE_STATUSES: readonly OrderItemStatus[] = ["PENDING", "PROCESSING", "REFILL"];
@@ -74,18 +76,23 @@ export type ExportScreen = {
   itemStatus?: OrderItemStatus;
   outsourcedWorkerId?: string;
   pay?: "paid" | "unpaid";
+  alert?: AlertFilter;
+  /** The rest of the page's filters: the popup has no controls for them, only a way to drop them. */
+  more?: ItemExtraFilters;
 };
 
-type Filters = { search: string; statuses: ReadonlySet<OrderItemStatus>; workerId: string; pay: "" | "paid" | "unpaid" };
+type Filters = { search: string; statuses: ReadonlySet<OrderItemStatus>; workerId: string; pay: "" | "paid" | "unpaid"; alert: AlertFilter | null; more: ItemExtraFilters | null };
 
 /** What the popup opens with: the Items view as it is on screen; from the Orders view, the active items. */
 function startingFilters(screen: ExportScreen | null): Filters {
-  if (!screen) return { search: "", statuses: new Set(ACTIVE_STATUSES), workerId: "", pay: "" };
+  if (!screen) return { search: "", statuses: new Set(ACTIVE_STATUSES), workerId: "", pay: "", alert: null, more: null };
   return {
     search: screen.search ?? "",
     statuses: new Set(screen.itemStatus ? [screen.itemStatus] : ALL_STATUSES),
     workerId: screen.outsourcedWorkerId ?? "",
     pay: screen.pay ?? "",
+    alert: screen.alert ?? null,
+    more: screen.more && Object.keys(screen.more).length > 0 ? screen.more : null,
   };
 }
 
@@ -95,11 +102,14 @@ const FIELD =
 export function ExportItemsModal({
   outsourcedWorkers,
   showPay,
+  showAlerts = false,
   screen,
 }: {
   outsourcedWorkers: { id: string; name: string }[];
   /** Worker pay, paid or unpaid: only for those who may see costs. */
   showPay: boolean;
+  /** The open-alert filter: the team's. */
+  showAlerts?: boolean;
   /** Null on the Orders view, which has no item filters. */
   screen: ExportScreen | null;
 }) {
@@ -113,7 +123,7 @@ export function ExportItemsModal({
   const [isPending, startTransition] = useTransition();
 
   // Rows fetched for other filters are not shown, copied or saved.
-  const filterKey = JSON.stringify([filters.search.trim(), ALL_STATUSES.filter((s) => filters.statuses.has(s)), filters.workerId, filters.pay]);
+  const filterKey = JSON.stringify([filters.search.trim(), ALL_STATUSES.filter((s) => filters.statuses.has(s)), filters.workerId, filters.pay, filters.alert, filters.more]);
   const rows = result?.key === filterKey ? result.rows : null;
   const shown = columns.shown;
   const headers = shown.map((key) => EXPORT_COLS.find((c) => c.key === key)!.label);
@@ -142,6 +152,8 @@ export function ExportItemsModal({
         outsourcedWorkerId: filters.workerId || undefined,
         itemStatus: filters.statuses.size > 0 ? [...filters.statuses] : undefined,
         workerPay: filters.pay || undefined,
+        alert: filters.alert ?? undefined,
+        more: filters.more ?? undefined,
       });
       if (response.ok) {
         setResult({ key: filterKey, rows: response.rows, total: response.total });
@@ -243,6 +255,24 @@ export function ExportItemsModal({
                   ))}
                 </select>
               </div>
+            )}
+
+            {showAlerts && (
+              <div className="space-y-3">
+                <AlertSwitch checked={filters.alert !== null} onChange={(on) => setFilters({ ...filters, alert: on ? {} : null })} />
+                {filters.alert ? <AlertFilterOptions value={filters.alert} onChange={(alert) => setFilters({ ...filters, alert })} /> : null}
+              </div>
+            )}
+
+            {filters.more && (
+              <p className="flex flex-wrap items-baseline gap-x-2 rounded-[8px] bg-indigo-50/60 px-3 py-2 text-[13px] text-zinc-700">
+                <span>
+                  Also using the page&apos;s filters: {(Object.keys(filters.more) as (keyof ItemExtraFilters)[]).map((key) => ITEM_EXTRA_FILTER_LABELS[key]).join(", ")}
+                </span>
+                <button type="button" onClick={() => setFilters({ ...filters, more: null })} className="font-medium text-indigo-600 hover:underline">
+                  Remove
+                </button>
+              </p>
             )}
 
             {/* Status multiselect */}

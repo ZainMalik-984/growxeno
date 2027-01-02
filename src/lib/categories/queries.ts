@@ -46,13 +46,14 @@ export async function listCategories(): Promise<CategoryRow[]> {
 }
 
 /**
- * id/name only, in name order. Inactive categories are left out unless asked
+ * id, name and image, in name order. Inactive categories are left out unless asked
  * for (2026-11-10): filters still need them to find older records.
  */
-export async function listAssignableCategories(options: { includeInactive?: boolean } = {}): Promise<Array<{ id: string; name: string }>> {
-  return prisma.category.findMany({
+export async function listAssignableCategories(options: { includeInactive?: boolean } = {}): Promise<Array<{ id: string; name: string; imageUrl: string | null }>> {
+  const categories = await prisma.category.findMany({
     where: options.includeInactive ? {} : { isActive: true },
-    select: { id: true, name: true },
+    select: { id: true, name: true, imagePath: true },
     orderBy: { name: "asc" },
   });
+  return categories.map(({ imagePath, ...category }) => ({ ...category, imageUrl: categoryImageUrl(imagePath) }));
 }

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { effectiveTrackedStats, type StatKey } from "@/lib/services/tracked-stats";
-import type { OrderItemStatus, Prisma } from "@/generated/prisma/client";
+import type { OrderAlertLevel, OrderItemStatus, Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { serviceLabel } from "@/lib/services/label";
 import { categoryImageUrl } from "@/lib/categories/images";
@@ -59,6 +59,8 @@ export type WorkerTask = {
   hasOpenRequest: boolean;
   /** The worker said they can't continue; the team hasn't reassigned it yet. */
   hasWithdrawRequest: boolean;
+  /** The order's open alert for all; never the internal one. Null on a cancelled task. */
+  alert: { level: OrderAlertLevel; body: string; createdAt: Date } | null;
 };
 
 const MAX_TASKS = 500;
@@ -124,7 +126,8 @@ export async function listWorkerTasks(
         workerCost: true,
         workerCostCurrency: true,
         workerPaidAt: true,
-        order: { select: { orderNumber: true } },
+        // Filtered here so internal alert text is never even loaded.
+        order: { select: { orderNumber: true, alerts: { where: { closedAt: null, audience: "ALL" }, select: { level: true, body: true, createdAt: true }, take: 1 } } },
         service: { select: { name: true, metricType: true, trackedStats: true } },
         category: { select: { name: true, imagePath: true } },
         _count: { select: { updates: true } },
@@ -191,6 +194,7 @@ export async function listWorkerTasks(
       updateCount: item._count.updates,
       hasOpenRequest: item.updates.some((u) => u.requestType === "SCREENSHOTS"),
       hasWithdrawRequest: item.updates.some((u) => u.requestType === "WITHDRAW"),
+      alert: item.status === "CANCELLED" ? null : (item.order.alerts[0] ?? null),
     };
   });
 

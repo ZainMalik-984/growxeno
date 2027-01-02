@@ -55,3 +55,19 @@ describe("describeActivity", () => {
     expect(describeActivity("order.something_new", "Something happened on order #9", "Ali")).toMatchObject({ kind: "other", verb: "Something happened" });
   });
 });
+
+describe("describeActivity for order alerts", () => {
+  it("reads who did what and keeps a multi-line alert whole", () => {
+    expect(describeActivity("order.alert_raised", "Sara raised an alert for all on order #4: New link\nSee item 2", "Sara")).toMatchObject({
+      kind: "alert",
+      actor: "Sara",
+      verb: "raised an alert for all",
+      detail: { type: "text", text: "New link\nSee item 2" },
+    });
+    expect(describeActivity("order.alert_resolved", "Sara resolved the internal alert on order #4: Not paid — Paid today", "Sara")).toMatchObject({
+      kind: "alert-resolved",
+      verb: "resolved the internal alert",
+      detail: { type: "text", text: "Not paid — Paid today" },
+    });
+  });
+});
